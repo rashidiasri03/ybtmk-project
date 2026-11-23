@@ -412,18 +412,25 @@ class TemplatDokumen(models.Model):
     TAJUK_PILIHAN = [
         ('Aset Alih', 'Senarai Aset Alih'),
         ('Aset Tak Alih', 'Senarai Aset Tak Alih'),
-        ('Kakitangan', 'Senarai Kakitangan Berenama'),
-        ('Peranti Digital', 'Senarai Peranti Digital'),
         ('Fasiliti Terdekat', 'Senarai Fasiliti Terdekat'),
-        ('Program', 'Program / Perkhidmatan Disediakan'),
-        ('Penyakit', 'Jenis Penyakit Kerap Dilaporkan'),
+        ('Kenderaan', 'Senarai Kenderaan'),
+        ('Pekerja Keselamatan', 'Senarai Pekerja Perkhidmatan Keselamatan'),
+        ('Penyakit', 'Senarai Penyakit Kerap Dilaporkan'),
+        ('Aset Tidak Spec', 'Senarai Peralatan Perubatan Tidak Mengikut Spesifikasi KKM'),
+        ('Peralatan Perubatan', 'Senarai Peralatan Perubatan'),
+        ('Peranti Digital', 'Senarai Peranti Digital'),
+        ('Program', 'Senarai Perkhidmatan'),
+        ('Kakitangan', 'Senarai Warga Kerja'),
         ('Lain-lain', 'Lain-lain'),
     ]
     
-    tajuk = models.CharField(max_length=50, choices=TAJUK_PILIHAN, unique=True, verbose_name="Jenis Templat")
+    tajuk = models.CharField(max_length=50, choices=TAJUK_PILIHAN, verbose_name="Jenis Templat")
+    nama_custom = models.CharField(max_length=100, blank=True, null=True, verbose_name="Nama Templat (Jika 'Lain-lain')")
     fail_templat = models.FileField(upload_to='templat_dokumen/', verbose_name="Fail Templat (Excel/PDF)")
     dikemaskini_pada = models.DateTimeField(auto_now=True)
     dimuatnaik_oleh = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
 
     def __str__(self):
+        if self.tajuk == 'Lain-lain' and self.nama_custom:
+            return f"Lain-lain: {self.nama_custom}"
         return self.get_tajuk_display()
