@@ -139,6 +139,13 @@
                     {% endif %}
                 </div>
             </div>
+            {% if templat_program %}
+                <a href="{{ templat_program.fail_templat.url }}" class="text-[10px] font-bold text-rose-600 hover:underline mt-2 block text-right">
+                    <i class="fas fa-download"></i> Muat Turun Templat
+                </a>
+            {% else %}
+                <span class="text-[10px] text-slate-400 italic mt-2 block text-right">Templat belum dimuat naik oleh Admin.</span>
+            {% endif %}
         </div>
 
         <div class="q-card border-rose-100 bg-rose-50/20">
@@ -153,6 +160,13 @@
                     {% endif %}
                 </div>
             </div>
+            {% if templat_penyakit %}
+                <a href="{{ templat_penyakit.fail_templat.url }}" class="text-[10px] font-bold text-rose-600 hover:underline mt-2 block text-right">
+                    <i class="fas fa-download"></i> Muat Turun Templat
+                </a>
+            {% else %}
+                <span class="text-[10px] text-slate-400 italic mt-2 block text-right">Templat belum dimuat naik oleh Admin.</span>
+            {% endif %}
         </div>
     </div>
 </div>
@@ -236,6 +250,13 @@
                     {% endif %}
                 </div>
             </div>
+            {% if templat_fasiliti %}
+                <a href="{{ templat_fasiliti.fail_templat.url }}" class="text-[10px] font-bold text-rose-600 hover:underline mt-2 block text-right">
+                    <i class="fas fa-download"></i> Muat Turun Templat
+                </a>
+            {% else %}
+                <span class="text-[10px] text-slate-400 italic mt-2 block text-right">Templat belum dimuat naik oleh Admin.</span>
+            {% endif %}
         </div>
 
         <div class="q-card">

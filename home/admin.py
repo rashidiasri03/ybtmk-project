@@ -40,3 +40,6 @@ admin.site.register(SyarikatServisKenderaan)
 admin.site.register(AsetKenderaan)
 admin.site.register(SoalanTambahan)
 admin.site.register(JawapanSoalanTambahan)
+
+from .models import TemplatDokumen
+admin.site.register(TemplatDokumen)

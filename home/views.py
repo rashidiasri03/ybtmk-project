@@ -9,7 +9,8 @@ from .models import (
     UserProfile, FacilityProfile, MaklumatAsas,
     KlusterInfrastruktur, KlusterAsetPerubatan, KlusterSumberManusia,
     KlusterPerkhidmatan, KlusterKewangan, KlusterDigital,
-    SoalanTambahan, JawapanSoalanTambahan, AsetKenderaan, SyarikatServisKenderaan
+    SoalanTambahan, JawapanSoalanTambahan, AsetKenderaan, SyarikatServisKenderaan,
+    TemplatDokumen
 )
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
@@ -1857,7 +1858,15 @@ def edit_infrastruktur(request, pk):
         messages.success(request, 'Modul 2: Infrastruktur Fasiliti berjaya dikemaskini.')
         return redirect('home:pilih_modul', pk=fp.pk)
 
-    return render(request, 'home/form_infrastruktur.html', {'mode': 'edit', 'fp': fp})
+    templat_aset_alih = TemplatDokumen.objects.filter(tajuk='Aset Alih').first()
+    templat_aset_tak_alih = TemplatDokumen.objects.filter(tajuk='Aset Tak Alih').first()
+    
+    return render(request, 'home/form_infrastruktur.html', {
+        'mode': 'edit', 
+        'fp': fp,
+        'templat_aset_alih': templat_aset_alih,
+        'templat_aset_tak_alih': templat_aset_tak_alih
+    })
 
 # ══════════════════════════════════════════════════════════════════
 # MODUL 3: ASET PERUBATAN
@@ -2002,10 +2011,13 @@ def edit_pengurusan_sumber_manusia(request, pk):
             'is_wajib': s.is_wajib, 'jawapan_teks': j_teks, 'jawapan_fail': j_fail,
         })
 
+    templat_kakitangan = TemplatDokumen.objects.filter(tajuk='Kakitangan').first()
+    
     return render(request, 'home/form_pengurusan_sumber_manusia.html', {
         'mode': 'edit', 
         'fp': fp,
-        'soalan_dinamik': soalan_dinamik
+        'soalan_dinamik': soalan_dinamik,
+        'templat_kakitangan': templat_kakitangan
     })
 
 # ══════════════════════════════════════════════════════════════════
@@ -2071,7 +2083,17 @@ def edit_penyampaian_perkhidmatan(request, pk):
         messages.success(request, 'Modul 5: Penyampaian Perkhidmatan berjaya dikemaskini.')
         return redirect('home:pilih_modul', pk=fp.pk)
 
-    return render(request, 'home/form_penyampaian_perkhidmatan.html', {'mode': 'edit', 'fp': fp})
+    templat_program = TemplatDokumen.objects.filter(tajuk='Program').first()
+    templat_penyakit = TemplatDokumen.objects.filter(tajuk='Penyakit').first()
+    templat_fasiliti = TemplatDokumen.objects.filter(tajuk='Fasiliti Terdekat').first()
+    
+    return render(request, 'home/form_penyampaian_perkhidmatan.html', {
+        'mode': 'edit', 
+        'fp': fp,
+        'templat_program': templat_program,
+        'templat_penyakit': templat_penyakit,
+        'templat_fasiliti': templat_fasiliti
+    })
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -2158,7 +2180,13 @@ def edit_sistem_digital(request, pk):
         messages.success(request, 'Modul 7: Sistem Rangkaian & Digital berjaya dikemaskini.')
         return redirect('home:pilih_modul', pk=fp.pk)
 
-    return render(request, 'home/form_sistem_digital.html', {'mode': 'edit', 'fp': fp})
+    templat_peranti = TemplatDokumen.objects.filter(tajuk='Peranti Digital').first()
+    
+    return render(request, 'home/form_sistem_digital.html', {
+        'mode': 'edit', 
+        'fp': fp,
+        'templat_peranti': templat_peranti
+    })
 
 from django.contrib.auth import logout
 from django.shortcuts import redirect

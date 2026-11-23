@@ -143,7 +143,13 @@
                 {% endif %}
             </div>
         </div>
-        <a href="{% static 'templates/Senarai_Kakitangan.xlsx' %}" class="text-[10px] font-bold text-purple-600 hover:underline mt-2 block text-right"><i class="fas fa-download"></i> Muat Turun Templat Excel</a>
+        {% if templat_kakitangan %}
+            <a href="{{ templat_kakitangan.fail_templat.url }}" class="text-[10px] font-bold text-purple-600 hover:underline mt-2 block text-right">
+                <i class="fas fa-download"></i> Muat Turun Templat Excel
+            </a>
+        {% else %}
+            <span class="text-[10px] text-slate-400 italic mt-2 block text-right">Templat belum dimuat naik oleh Admin.</span>
+        {% endif %}
     </div>
 
     <div class="grid grid-cols-2 gap-4">

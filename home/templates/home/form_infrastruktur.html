@@ -255,7 +255,13 @@
                 </div>
             </div>
             <div class="mt-2 text-right">
-                <a href="{% static 'templates/Senarai_Aset_Alih.xlsx' %}" class="text-[10px] font-bold text-blue-500 hover:underline"><i class="fas fa-download"></i> Muat Turun Templat Excel</a>
+                {% if templat_aset_alih %}
+                    <a href="{{ templat_aset_alih.fail_templat.url }}" class="text-[10px] font-bold text-blue-600 hover:underline mt-2 block text-right">
+                        <i class="fas fa-download"></i> Muat Turun Templat
+                    </a>
+                {% else %}
+                    <span class="text-[10px] text-slate-400 italic mt-2 block text-right">Templat belum dimuat naik oleh Admin.</span>
+                {% endif %}
             </div>
         </div>
         
@@ -277,7 +283,13 @@
                 </div>
             </div>
             <div class="mt-2 text-right">
-                <a href="{% static 'templates/Senarai_Aset_Tak_Alih.xlsx' %}" class="text-[10px] font-bold text-blue-500 hover:underline"><i class="fas fa-download"></i> Muat Turun Templat Excel</a>
+                {% if templat_aset_tak_alih %}
+                    <a href="{{ templat_aset_tak_alih.fail_templat.url }}" class="text-[10px] font-bold text-blue-600 hover:underline mt-2 block text-right">
+                        <i class="fas fa-download"></i> Muat Turun Templat
+                    </a>
+                {% else %}
+                    <span class="text-[10px] text-slate-400 italic mt-2 block text-right">Templat belum dimuat naik oleh Admin.</span>
+                {% endif %}
             </div>
         </div>
     </div>

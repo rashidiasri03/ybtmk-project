@@ -406,3 +406,24 @@ class JawapanSoalanTambahan(models.Model):
     soalan = models.ForeignKey(SoalanTambahan, on_delete=models.CASCADE, related_name='jawapan_set')
     jawapan_teks = models.TextField(blank=True)
     jawapan_fail = models.FileField(upload_to='jawapan_tambahan_files/', null=True, blank=True)
+
+
+class TemplatDokumen(models.Model):
+    TAJUK_PILIHAN = [
+        ('Aset Alih', 'Senarai Aset Alih'),
+        ('Aset Tak Alih', 'Senarai Aset Tak Alih'),
+        ('Kakitangan', 'Senarai Kakitangan Berenama'),
+        ('Peranti Digital', 'Senarai Peranti Digital'),
+        ('Fasiliti Terdekat', 'Senarai Fasiliti Terdekat'),
+        ('Program', 'Program / Perkhidmatan Disediakan'),
+        ('Penyakit', 'Jenis Penyakit Kerap Dilaporkan'),
+        ('Lain-lain', 'Lain-lain'),
+    ]
+    
+    tajuk = models.CharField(max_length=50, choices=TAJUK_PILIHAN, unique=True, verbose_name="Jenis Templat")
+    fail_templat = models.FileField(upload_to='templat_dokumen/', verbose_name="Fail Templat (Excel/PDF)")
+    dikemaskini_pada = models.DateTimeField(auto_now=True)
+    dimuatnaik_oleh = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
+
+    def __str__(self):
+        return self.get_tajuk_display()
