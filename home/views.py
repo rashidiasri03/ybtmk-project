@@ -2220,7 +2220,7 @@ def urus_soalan_tambahan(request):
             messages.error(request, 'Sila isi modul dan teks soalan.')
         return redirect('home:urus_soalan_tambahan')
 
-    soalan_list = SoalanTambahan.objects.all().order_by('modul', '-created_at')
+    soalan_list = SoalanTambahan.objects.all().order_by('modul', '-id')
     return render(request, 'home/urus_soalan_tambahan.html', {
         'soalan_list': soalan_list,
         'modul_choices': SoalanTambahan.MODUL_CHOICES,
