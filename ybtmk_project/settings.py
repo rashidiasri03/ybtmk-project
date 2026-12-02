@@ -31,7 +31,7 @@ DEBUG = True  # <--- BUKA KEPADA TRUE SEMENTARA UNTUK KESAN RALAT DI RENDER
 
 if DEBUG:
     ALLOWED_HOSTS = ['*']
-    CSRF_TRUSTED_ORIGINS = ['https://ybtmk.michma.com', 'https://ybtmk.healomic.com']
+    CSRF_TRUSTED_ORIGINS = ['https://ybtmk.michma.org', 'https://ybtmk.healomic.com']
     
     # KITA PAKSA IA BERSAMBUNG KE BLUEHOST SUPAYA RALAT SEBENAR MUNCUL
     DATABASES = {
@@ -45,8 +45,8 @@ if DEBUG:
         }
     }
 else:
-    ALLOWED_HOSTS = ['ybtmk.michma.com', 'ybtmk.healomic.com', 'localhost', '127.0.0.1']
-    CSRF_TRUSTED_ORIGINS = ['https://ybtmk.michma.com', 'https://ybtmk.healomic.com']
+    ALLOWED_HOSTS = ['ybtmk.michma.org', 'ybtmk.healomic.com', 'localhost', '127.0.0.1']
+    CSRF_TRUSTED_ORIGINS = ['https://ybtmk.michma.org', 'https://ybtmk.healomic.com']
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.mysql',

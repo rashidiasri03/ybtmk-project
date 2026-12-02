@@ -1860,12 +1860,14 @@ def edit_infrastruktur(request, pk):
 
     templat_aset_alih = TemplatDokumen.objects.filter(tajuk='Aset Alih').first()
     templat_aset_tak_alih = TemplatDokumen.objects.filter(tajuk='Aset Tak Alih').first()
+    templat_pekerja_keselamatan = TemplatDokumen.objects.filter(tajuk='Pekerja Keselamatan').first()
     
     return render(request, 'home/form_infrastruktur.html', {
         'mode': 'edit', 
         'fp': fp,
         'templat_aset_alih': templat_aset_alih,
-        'templat_aset_tak_alih': templat_aset_tak_alih
+        'templat_aset_tak_alih': templat_aset_tak_alih,
+        'templat_pekerja_keselamatan': templat_pekerja_keselamatan,
     })
 
 # ══════════════════════════════════════════════════════════════════

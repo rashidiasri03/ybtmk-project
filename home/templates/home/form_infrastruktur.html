@@ -358,6 +358,13 @@
             </div>
         </div>
     </div>
+    {% if templat_pekerja_keselamatan %}
+    <a href="{{ templat_pekerja_keselamatan.fail_templat.url }}" class="text-[10px] font-bold text-blue-600 hover:underline mt-2 block text-right">
+        <i class="fas fa-download"></i> Muat Turun Templat
+    </a>
+{% else %}
+    <span class="text-[10px] text-slate-400 italic mt-2 block text-right">Templat belum dimuat naik oleh Admin.</span>
+{% endif %}
 </div>
 
 <!-- 2.7 Tindak Balas Kecemasan -->
