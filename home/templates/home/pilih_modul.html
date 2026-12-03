@@ -231,6 +231,22 @@
 
 <!-- MAIN CAROUSEL CONTENT -->
 <main class="w-full mx-auto px-2 py-10 relative z-10">
+    {% if messages %}
+    <!-- Mesej selepas simpan (berjaya / amaran / ralat) -->
+    <div class="max-w-3xl mx-auto mb-6 space-y-2">
+        {% for message in messages %}
+        <div class="flex items-start gap-3 px-4 py-3 rounded-xl border text-sm font-semibold
+            {% if message.tags == 'success' %}bg-emerald-50 border-emerald-200 text-emerald-700
+            {% elif message.tags == 'warning' %}bg-amber-50 border-amber-200 text-amber-700
+            {% elif message.tags == 'error' %}bg-red-50 border-red-200 text-red-700
+            {% else %}bg-blue-50 border-blue-200 text-blue-700{% endif %}">
+            <i class="fas {% if message.tags == 'success' %}fa-check-circle{% elif message.tags == 'info' %}fa-info-circle{% else %}fa-exclamation-triangle{% endif %} mt-0.5"></i>
+            <span>{{ message }}</span>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
     <p class="text-[11px] font-bold tracking-[.14em] text-slate-400 uppercase text-center mb-6 fade-in" style="animation-delay:.05s;">
         Pilih modul untuk dikemaskini mengikut bahagian
     </p>

@@ -18,8 +18,13 @@ from .models import SoalanTambahan, JawapanSoalanTambahan
 from .forms import AsetKenderaanForm
 from .models import AsetKenderaan
 from django.http import HttpResponse
-from django.db import connection
+from django.db import connection, transaction
 import traceback
+from .medan_profiling import (
+    MEDAN_INFRASTRUKTUR, MEDAN_ASET_PERUBATAN, MEDAN_SUMBER_MANUSIA,
+    MEDAN_PERKHIDMATAN, MEDAN_KEWANGAN, MEDAN_DIGITAL,
+    isi_medan_dari_borang, padam_fail_lama,
+)
 
 def custom_login(request):
     if request.user.is_authenticated:
@@ -763,7 +768,7 @@ def fasiliti_api_detail(request, pk):
             'peranti_baik_nota': txt(k6.peranti_baik_nota) if k6 else '—',
             'perlu_tambah_peranti': yn(k6.perlu_tambah_peranti) if k6 else '—',
             'perlu_tambah_nota': txt(k6.perlu_tambah_nota) if k6 else '—',
-            'wishlist_fail_url': k6.wishlist_fail.url if k6 and k6.wishlist_fail else '',
+            'wishlist_fail_url': k6.fail_wishlist.url if k6 and k6.fail_wishlist else '',
         }
     }
     return JsonResponse(data)
@@ -1803,58 +1808,39 @@ def edit_latar_belakang(request, pk):
 
 
 # ══════════════════════════════════════════════════════════════════
+# PEMBANTU SIMPAN KLUSTER (digunakan oleh Modul 2 hingga 7)
+# ══════════════════════════════════════════════════════════════════
+def _simpan_kluster(request, fp, nama_pautan, KelasKluster, senarai_medan):
+    """
+    Simpan data borang ke dalam kluster fasiliti (contoh: fp.k_infrastruktur).
+    Senarai medan bagi setiap kluster ada dalam home/medan_profiling.py.
+    Medan yang tiada dalam borang tidak disentuh, jadi data lama tidak terpadam.
+    """
+    kluster = getattr(fp, nama_pautan) or KelasKluster()
+    amaran, fail_lama = isi_medan_dari_borang(kluster, request, senarai_medan)
+
+    with transaction.atomic():
+        kluster.save()
+        setattr(fp, nama_pautan, kluster)
+        fp.save()
+
+    # Fail lama hanya dipadam selepas rekod baharu berjaya disimpan
+    padam_fail_lama(fail_lama)
+    for mesej in amaran:
+        messages.warning(request, mesej)
+    return kluster
+
+
+# ══════════════════════════════════════════════════════════════════
 # MODUL 2: INFRASTRUKTUR FASILITI (Termasuk Logik JSON & Fail)
 # ══════════════════════════════════════════════════════════════════
 @login_required
 def edit_infrastruktur(request, pk):
     fp = get_object_or_404(FacilityProfile, pk=pk)
-    
+
     if request.method == 'POST':
-        ki = fp.k_infrastruktur or KlusterInfrastruktur()
-        
-        def yesno(key):
-            val = request.POST.get(key)
-            return True if val == '1' else (False if val == '0' else None)
-
-        # 2.1 - 2.3 Data Biasa (Teks & Radio)
-        ki.keluasan_tapak = request.POST.get('keluasan_tapak', '').strip()
-        ki.tanah_mencukupi = yesno('tanah_mencukupi')
-        ki.struktur_baik = yesno('struktur_baik')
-        ki.struktur_nota = request.POST.get('struktur_nota', '').strip()
-        ki.lif_berfungsi = yesno('lif_berfungsi')
-        ki.lif_nota = request.POST.get('lif_nota', '').strip()
-        ki.ada_ups = yesno('ada_ups')
-        ki.ruang_rawatan_mencukupi = yesno('ruang_rawatan_mencukupi')
-        ki.ada_ruang_rehat_pelawat = yesno('ada_ruang_rehat_pelawat')
-        
-        # ── LOGIK PENGURUSAN FAIL (5MB disemak di frontend, backend urus simpan) ──
-        if 'fail_aset_alih' in request.FILES:
-            if ki.fail_aset_alih: ki.fail_aset_alih.delete(save=False) # Buang fail lama jika ada
-            ki.fail_aset_alih = request.FILES['fail_aset_alih']
-            
-        if 'fail_aset_tak_alih' in request.FILES:
-            if ki.fail_aset_tak_alih: ki.fail_aset_tak_alih.delete(save=False)
-            ki.fail_aset_tak_alih = request.FILES['fail_aset_tak_alih']
-            
-        if 'fail_wishlist' in request.FILES:
-            if ki.fail_wishlist: ki.fail_wishlist.delete(save=False)
-            ki.fail_wishlist = request.FILES['fail_wishlist']
-
-        # ── LOGIK PENGURUSAN "ADDING ROW" (JSON) ──
-        # Data jadual dinamik akan dihantar oleh Frontend sebagai string JSON tersembunyi
-        json_kebakaran_aktif_data = request.POST.get('json_kebakaran_aktif_data', '[]')
-        json_pekerja_security_data = request.POST.get('json_pekerja_security_data', '[]')
-        
-        try:
-            ki.json_kebakaran_aktif = json.loads(json_kebakaran_aktif_data)
-            ki.json_pekerja_security = json.loads(json_pekerja_security_data)
-        except json.JSONDecodeError:
-            pass # Jika ralat, kekalkan data sedia ada
-
-        ki.save()
-        fp.k_infrastruktur = ki
-        fp.save()
-        
+        # Semua soalan 2.1 - 2.7, jadual "Tambah Row" dan fail (lihat MEDAN_INFRASTRUKTUR)
+        _simpan_kluster(request, fp, 'k_infrastruktur', KlusterInfrastruktur, MEDAN_INFRASTRUKTUR)
         messages.success(request, 'Modul 2: Infrastruktur Fasiliti berjaya dikemaskini.')
         return redirect('home:pilih_modul', pk=fp.pk)
 
@@ -1878,47 +1864,8 @@ def edit_aset_perubatan(request, pk):
     fp = get_object_or_404(FacilityProfile, pk=pk)
     
     if request.method == 'POST':
-        ap = fp.k_aset_perubatan or KlusterAsetPerubatan()
-        
-        def yesno(key):
-            val = request.POST.get(key)
-            return True if val == '1' else (False if val == '0' else None)
-
-        # 3.2 Peralatan Biasa (Ya / Tidak)
-        ap.consumables_mencukupi = yesno('consumables_mencukupi')
-        ap.ubat_mencukupi = yesno('ubat_mencukupi')
-        ap.ada_blood_bank = yesno('ada_blood_bank')
-        ap.ada_hemodialisis = yesno('ada_hemodialisis')
-        ap.ada_radiologi = yesno('ada_radiologi')
-        ap.ada_makmal = yesno('ada_makmal')
-
-        # ── LOGIK PENGURUSAN FAIL (5MB disemak di frontend) ──
-        if 'fail_peralatan' in request.FILES:
-            if ap.fail_peralatan: ap.fail_peralatan.delete(save=False)
-            ap.fail_peralatan = request.FILES['fail_peralatan']
-            
-        if 'fail_aset_tidak_spec' in request.FILES:
-            if ap.fail_aset_tidak_spec: ap.fail_aset_tidak_spec.delete(save=False)
-            ap.fail_aset_tidak_spec = request.FILES['fail_aset_tidak_spec']
-            
-        if 'fail_wishlist' in request.FILES:
-            if ap.fail_wishlist: ap.fail_wishlist.delete(save=False)
-            ap.fail_wishlist = request.FILES['fail_wishlist']
-
-        # ── LOGIK PENGURUSAN "ADDING ROW" (JSON) ──
-        json_peralatan_data = request.POST.get('json_peralatan_data', '[]')
-        json_aset_tidak_spec_data = request.POST.get('json_aset_tidak_spec_data', '[]')
-        
-        try:
-            ap.json_peralatan = json.loads(json_peralatan_data)
-            ap.json_aset_tidak_spec = json.loads(json_aset_tidak_spec_data)
-        except json.JSONDecodeError:
-            pass
-
-        ap.save()
-        fp.k_aset_perubatan = ap
-        fp.save()
-        
+        # Soalan 3.1, jadual "Tambah Row" dan fail (lihat MEDAN_ASET_PERUBATAN)
+        _simpan_kluster(request, fp, 'k_aset_perubatan', KlusterAsetPerubatan, MEDAN_ASET_PERUBATAN)
         messages.success(request, 'Modul 3: Aset Perubatan berjaya dikemaskini.')
         return redirect('home:pilih_modul', pk=fp.pk)
 
@@ -1933,64 +1880,24 @@ def edit_pengurusan_sumber_manusia(request, pk):
     fp = get_object_or_404(FacilityProfile, pk=pk)
     
     if request.method == 'POST':
-        sm = fp.k_sumber_manusia or KlusterSumberManusia()
-        
-        def yesno(key):
-            val = request.POST.get(key)
-            return True if val == '1' else (False if val == '0' else None)
-            
-        def intval(key):
-            try: return int(request.POST.get(key, ''))
-            except (ValueError, TypeError): return None
+        # Soalan 4.1 - 4.2 dan fail (lihat MEDAN_SUMBER_MANUSIA)
+        _simpan_kluster(request, fp, 'k_sumber_manusia', KlusterSumberManusia, MEDAN_SUMBER_MANUSIA)
 
-        # 4.1 Bilangan (Input Manual tanpa Autokira)
-        sm.jumlah_perjawatan = intval('jumlah_perjawatan')
-        sm.jumlah_pengisian  = intval('jumlah_pengisian')
-        sm.jumlah_kekosongan = intval('jumlah_kekosongan')
-        
-        sm.ada_kakitangan_pinjaman = yesno('ada_kakitangan_pinjaman')
-        sm.ada_isu_petugas = yesno('ada_isu_petugas')
-        sm.isu_petugas_nota = request.POST.get('isu_petugas_nota', '').strip()
-        sm.status_pertukaran = request.POST.get('status_pertukaran', '').strip()
-        
-        # 4.2 Penjadualan & Syif (Pilihan Kekal Teks Biasa)
-        sm.bilangan_shift = request.POST.get('bilangan_shift', '').strip()
-        sm.corak_penugasan = request.POST.get('corak_penugasan', '').strip()
-        sm.pengurusan_jadual = request.POST.get('pengurusan_jadual', '').strip()
-        sm.proses_cuti = request.POST.get('proses_cuti', '').strip()
-        sm.isu_penjadualan = request.POST.get('isu_penjadualan', '').strip()
-
-        # ── LOGIK PENGURUSAN FAIL ──
-        fail_keys = ['fail_perjawatan', 'fail_pengisian', 'fail_kekosongan', 'fail_kakitangan', 'fail_wishlist']
-        for fk in fail_keys:
-            if fk in request.FILES:
-                existing_file = getattr(sm, fk)
-                if existing_file: existing_file.delete(save=False)
-                setattr(sm, fk, request.FILES[fk])
-
-        # ── LOGIK "ADDING ROW" JSON UNTUK KAKITANGAN ──
-        json_kakitangan_data = request.POST.get('json_kakitangan_data', '[]')
-        try:
-            sm.json_kakitangan = json.loads(json_kakitangan_data)
-        except json.JSONDecodeError:
-            pass
-
-        sm.save()
-        fp.k_sumber_manusia = sm
-        fp.save()
-        
-        # ── SIMPAN SOALAN DINAMIK ──
+        # ── SIMPAN SOALAN DINAMIK (hanya jika soalan itu ada dalam borang) ──
         soalan_aktif = SoalanTambahan.objects.filter(modul='sumber_manusia', is_aktif=True)
         for s in soalan_aktif:
             field_name = f"soalan_dyn_{s.id}"
-            jawapan_obj, _ = JawapanSoalanTambahan.objects.get_or_create(profil_fasiliti=fp, soalan=s)
-            
             if s.jenis_input == 'fail':
                 if field_name in request.FILES:
-                    if jawapan_obj.jawapan_fail: jawapan_obj.jawapan_fail.delete(save=False)
+                    jawapan_obj, _ = JawapanSoalanTambahan.objects.get_or_create(profil_fasiliti=fp, soalan=s)
+                    fail_lama = []
+                    if jawapan_obj.jawapan_fail and jawapan_obj.jawapan_fail.name:
+                        fail_lama.append((jawapan_obj.jawapan_fail.storage, jawapan_obj.jawapan_fail.name))
                     jawapan_obj.jawapan_fail = request.FILES[field_name]
                     jawapan_obj.save()
-            else:
+                    padam_fail_lama(fail_lama)
+            elif field_name in request.POST:
+                jawapan_obj, _ = JawapanSoalanTambahan.objects.get_or_create(profil_fasiliti=fp, soalan=s)
                 jawapan_obj.jawapan_teks = request.POST.get(field_name, '').strip()
                 jawapan_obj.save()
 
@@ -2030,58 +1937,8 @@ def edit_penyampaian_perkhidmatan(request, pk):
     fp = get_object_or_404(FacilityProfile, pk=pk)
     
     if request.method == 'POST':
-        kp = fp.k_perkhidmatan or KlusterPerkhidmatan()
-        
-        def yesno(key):
-            val = request.POST.get(key)
-            return True if val == '1' else (False if val == '0' else None)
-            
-        def intval(key):
-            try: return int(request.POST.get(key, ''))
-            except (ValueError, TypeError): return None
-
-        # 5.1 & 5.2 Input Biasa
-        kp.anggaran_pelawat = intval('anggaran_pelawat')
-        kp.ruang_menunggu_selesa = yesno('ruang_menunggu_selesa')
-        kp.ruang_menunggu_nota = request.POST.get('ruang_menunggu_nota', '').strip()
-        kp.ada_wad = yesno('ada_wad')
-        kp.wad_asing_jantina = yesno('wad_asing_jantina')
-        kp.katil_mencukupi = yesno('katil_mencukupi')
-        kp.ada_kaunseling = yesno('ada_kaunseling')
-        kp.ada_rehabilitasi = yesno('ada_rehabilitasi')
-        kp.boleh_selesai_kes = yesno('boleh_selesai_kes')
-        kp.boleh_selesai_kes_nota = request.POST.get('boleh_selesai_kes_nota', '').strip()
-        kp.anggaran_masa_tunggu = request.POST.get('anggaran_masa_tunggu', '').strip()
-        
-        # 5.3 Maklumat Tambahan
-        kp.ada_forensik = yesno('ada_forensik')
-        kp.sedia_makanan = yesno('sedia_makanan')
-        kp.makanan_memuaskan = yesno('makanan_memuaskan')
-        kp.makanan_nota = request.POST.get('makanan_nota', '').strip()
-
-        # ── LOGIK PENGURUSAN FAIL ──
-        fail_keys = ['fail_program', 'fail_penyakit', 'fail_fasiliti_terdekat', 'fail_wishlist']
-        for fk in fail_keys:
-            if fk in request.FILES:
-                existing_file = getattr(kp, fk)
-                if existing_file: existing_file.delete(save=False)
-                setattr(kp, fk, request.FILES[fk])
-
-        # ── LOGIK "ADDING ROW" JSON ──
-        json_fields = ['json_waktu_operasi_data', 'json_program_data', 'json_penyakit_data', 'json_fasiliti_terdekat_data']
-        for jf in json_fields:
-            data = request.POST.get(jf, '[]')
-            try:
-                # Padankan nama variable JSON backend dengan nama POST data
-                target_field = jf.replace('_data', '')
-                setattr(kp, target_field, json.loads(data))
-            except json.JSONDecodeError:
-                pass
-
-        kp.save()
-        fp.k_perkhidmatan = kp
-        fp.save()
-        
+        # Soalan 5.1 - 5.3, jadual "Tambah Row" dan fail (lihat MEDAN_PERKHIDMATAN)
+        _simpan_kluster(request, fp, 'k_perkhidmatan', KlusterPerkhidmatan, MEDAN_PERKHIDMATAN)
         messages.success(request, 'Modul 5: Penyampaian Perkhidmatan berjaya dikemaskini.')
         return redirect('home:pilih_modul', pk=fp.pk)
 
@@ -2106,32 +1963,8 @@ def edit_kewangan_perancangan(request, pk):
     fp = get_object_or_404(FacilityProfile, pk=pk)
     
     if request.method == 'POST':
-        kw = fp.k_kewangan or KlusterKewangan()
-        
-        def yesno(key):
-            val = request.POST.get(key)
-            return True if val == '1' else (False if val == '0' else None)
-
-        kw.belanja_mengurus = request.POST.get('belanja_mengurus', '').strip()
-        kw.belanja_pembangunan = request.POST.get('belanja_pembangunan', '').strip()
-        kw.konsesi_lancar = yesno('konsesi_lancar')
-        kw.isu_utama = request.POST.get('isu_utama', '').strip()
-        kw.perlu_tambah_infrastruktur = yesno('perlu_tambah_infrastruktur')
-
-        if 'fail_wishlist' in request.FILES:
-            if kw.fail_wishlist: kw.fail_wishlist.delete(save=False)
-            kw.fail_wishlist = request.FILES['fail_wishlist']
-
-        json_infra = request.POST.get('json_infrastruktur_baru_data', '[]')
-        try:
-            kw.json_infrastruktur_baru = json.loads(json_infra)
-        except json.JSONDecodeError:
-            pass
-
-        kw.save()
-        fp.k_kewangan = kw
-        fp.save()
-        
+        # Soalan 6.1 - 6.3, jadual "Tambah Row" dan fail (lihat MEDAN_KEWANGAN)
+        _simpan_kluster(request, fp, 'k_kewangan', KlusterKewangan, MEDAN_KEWANGAN)
         messages.success(request, 'Modul 6: Kewangan & Perancangan berjaya dikemaskini.')
         return redirect('home:pilih_modul', pk=fp.pk)
 
@@ -2146,39 +1979,8 @@ def edit_sistem_digital(request, pk):
     fp = get_object_or_404(FacilityProfile, pk=pk)
     
     if request.method == 'POST':
-        kd = fp.k_digital or KlusterDigital()
-        
-        def yesno(key):
-            val = request.POST.get(key)
-            return True if val == '1' else (False if val == '0' else None)
-
-        kd.peranti_mencukupi = yesno('peranti_mencukupi')
-        kd.peranti_baik = yesno('peranti_baik')
-        kd.peranti_baik_nota = request.POST.get('peranti_baik_nota', '').strip()
-        kd.perlu_tambah_peranti = yesno('perlu_tambah_peranti')
-        kd.perlu_tambah_nota = request.POST.get('perlu_tambah_nota', '').strip()
-        kd.internet_pantas = yesno('internet_pantas')
-
-        fail_keys = ['fail_peranti', 'fail_wishlist']
-        for fk in fail_keys:
-            if fk in request.FILES:
-                existing = getattr(kd, fk)
-                if existing: existing.delete(save=False)
-                setattr(kd, fk, request.FILES[fk])
-
-        json_fields = ['json_peranti_data', 'json_sistem_data']
-        for jf in json_fields:
-            data = request.POST.get(jf, '[]')
-            try:
-                target_field = jf.replace('_data', '')
-                setattr(kd, target_field, json.loads(data))
-            except json.JSONDecodeError:
-                pass
-
-        kd.save()
-        fp.k_digital = kd
-        fp.save()
-        
+        # Soalan 7.1 - 7.2, jadual "Tambah Row" dan fail (lihat MEDAN_DIGITAL)
+        _simpan_kluster(request, fp, 'k_digital', KlusterDigital, MEDAN_DIGITAL)
         messages.success(request, 'Modul 7: Sistem Rangkaian & Digital berjaya dikemaskini.')
         return redirect('home:pilih_modul', pk=fp.pk)
 

@@ -17,6 +17,7 @@
         .pill-item label:hover { border-color:#94a3b8; }
         .pill-item input:checked + label.ya { border-color:#2563eb; background:#eff6ff; color:#1d4ed8; }
         .pill-item input:checked + label.tidak { border-color:#ef4444; background:#fef2f2; color:#dc2626; }
+        .pill-item input:checked + label.other { border-color:#d97706; background:#fffbeb; color:#b45309; }
         .q-card { background:#f8fafd; border:1.5px solid #edf1f8; border-radius:12px; padding:16px 18px; transition:box-shadow .2s, border-color .2s; }
         .q-card:focus-within { background:#fff; box-shadow:0 3px 14px rgba(37,99,235,.08); border-color:#bfdbfe; }
         .sec-group { background:#fff; border:1.5px solid #e4eaf5; border-radius:20px; padding:20px 20px 18px; box-shadow:0 2px 16px rgba(37,99,235,.05); }
@@ -456,11 +457,18 @@
 <!-- SUBMIT BUTTONS -->
 <div class="flex items-center justify-between pt-2">
     <a href="{% url 'home:pilih_modul' fp.pk %}" class="flex items-center gap-2 px-5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50 transition shadow-sm">Batal</a>
-    <button type="submit" onclick="prepareSubmit()" class="btn-submit"><i class="fas fa-save mr-2"></i> Simpan Maklumat Infrastruktur</button>
+    <button type="submit" class="btn-submit"><i class="fas fa-save mr-2"></i> Simpan Maklumat Infrastruktur</button>
 </div>
 
 </form>
 </main>
+
+{# Data jadual "Tambah Row" sedia ada (format JSON yang selamat untuk JavaScript) #}
+{{ fp.k_infrastruktur.json_pekerja_security|json_script:"data-json-pekerja-security" }}
+{{ fp.k_infrastruktur.json_kebakaran_aktif|json_script:"data-json-kebakaran-aktif" }}
+{{ fp.k_infrastruktur.json_kebakaran_pasif|json_script:"data-json-kebakaran-pasif" }}
+{{ fp.k_infrastruktur.json_sejarah_kecemasan|json_script:"data-json-sejarah-kecemasan" }}
+{% include 'home/_jadual_dinamik.html' %}
 
 <script>
     // ── LOGIK MUAT NAIK FAIL (5MB) ──
@@ -491,71 +499,19 @@
         if(wrap) { if(show) wrap.classList.remove('hidden'); else wrap.classList.add('hidden'); }
     }
 
-    // ── LOGIK JADUAL DINAMIK (ADDING ROW) ──
-    function addRow(tbodyId, placeholders, existingData = null) {
-        const tbody = document.getElementById(tbodyId);
-        const tr = document.createElement('tr');
-        
-        let html = '';
-        placeholders.forEach((ph, index) => {
-            const val = existingData ? existingData[index] : '';
-            html += `<td><input type="text" class="dyn-input" placeholder="${ph}" value="${val}"></td>`;
-        });
-        
-        // Butang Buang (Delete Row)
-        html += `<td class="text-center"><button type="button" onclick="this.closest('tr').remove()" class="text-red-400 hover:text-red-600 p-1 transition"><i class="fas fa-trash-alt"></i></button></td>`;
-        
-        tr.innerHTML = html;
-        tbody.appendChild(tr);
-    }
-
-    // Load Existing JSON Data
+    // ── JADUAL DINAMIK (ADDING ROW) ──
+    // Fungsi addRow/daftarJadual datang dari home/_jadual_dinamik.html.
+    // Data jadual dikumpul secara automatik semasa borang dihantar.
     document.addEventListener("DOMContentLoaded", function() {
-        // Fungsi helper untuk elak ralat JSON parse
-        function loadJSONtoTable(rawStr, tbodyId, placeholders) {
-            if(rawStr && rawStr !== '""' && rawStr !== '[]' && rawStr !== 'None') {
-                try {
-                    const data = JSON.parse(rawStr.replace(/"/g,'"'));
-                    if(Array.isArray(data)) {
-                        data.forEach(row => addRow(tbodyId, placeholders, row));
-                        return; // Jika berjaya load dari DB, tamatkan fungsi
-                    }
-                } catch(e) { console.error("Ralat parse JSON jadual", e); }
-            }
-            // Jika kosong, masukkan 1 baris kosong sebagai panduan pengguna
-            addRow(tbodyId, placeholders);
-        }
-
-        loadJSONtoTable('{{ fp.k_infrastruktur.json_pekerja_security|safe|escapejs }}', 'tbody-security', ['Cth: Ali Bin Abu', 'Cth: Agensi XYZ', 'Cth: Malam']);
-        loadJSONtoTable('{{ fp.k_infrastruktur.json_kebakaran_aktif|safe|escapejs }}', 'tbody-kebakaran-aktif', ['Cth: Alat Pemadam Api', 'Cth: 5', 'Cth: Baik / Expired']);
-        loadJSONtoTable('{{ fp.k_infrastruktur.json_kebakaran_pasif|safe|escapejs }}', 'tbody-kebakaran-pasif', ['Cth: Pintu Rintangan Api', 'Cth: 2', 'Cth: Memuaskan']);
-        loadJSONtoTable('{{ fp.k_infrastruktur.json_sejarah_kecemasan|safe|escapejs }}', 'tbody-sejarah-kecemasan', ['Cth: Banjir Kilat', 'Cth: Disember 2021', 'Cth: 2 unit PC rosak']);
+        daftarJadual({ tbody: 'tbody-security', input: 'json_pekerja_security_data', data: 'data-json-pekerja-security',
+                       placeholders: ['Cth: Ali Bin Abu', 'Cth: Agensi XYZ', 'Cth: Malam'] });
+        daftarJadual({ tbody: 'tbody-kebakaran-aktif', input: 'json_kebakaran_aktif_data', data: 'data-json-kebakaran-aktif',
+                       placeholders: ['Cth: Alat Pemadam Api', 'Cth: 5', 'Cth: Baik / Expired'] });
+        daftarJadual({ tbody: 'tbody-kebakaran-pasif', input: 'json_kebakaran_pasif_data', data: 'data-json-kebakaran-pasif',
+                       placeholders: ['Cth: Pintu Rintangan Api', 'Cth: 2', 'Cth: Memuaskan'] });
+        daftarJadual({ tbody: 'tbody-sejarah-kecemasan', input: 'json_sejarah_kecemasan_data', data: 'data-json-sejarah-kecemasan',
+                       placeholders: ['Cth: Banjir Kilat', 'Cth: Disember 2021', 'Cth: 2 unit PC rosak'] });
     });
-
-    // Proses Data Jadual Dinamik Semasa Submit
-    function prepareSubmit() {
-        const tableConfigs = [
-            { tbodyId: 'tbody-security', inputId: 'json_pekerja_security_data' },
-            { tbodyId: 'tbody-kebakaran-aktif', inputId: 'json_kebakaran_aktif_data' },
-            { tbodyId: 'tbody-kebakaran-pasif', inputId: 'json_kebakaran_pasif_data' },
-            { tbodyId: 'tbody-sejarah-kecemasan', inputId: 'json_sejarah_kecemasan_data' }
-        ];
-
-        tableConfigs.forEach(cfg => {
-            const tbody = document.getElementById(cfg.tbodyId);
-            let finalData = [];
-            Array.from(tbody.rows).forEach(tr => {
-                const inputs = tr.querySelectorAll('input');
-                let rowVals = [];
-                inputs.forEach(inp => rowVals.push(inp.value.trim()));
-                // Hanya simpan row yang sekurang-kurangnya 1 kotak tidak kosong
-                if(rowVals.some(v => v !== '')) {
-                    finalData.push(rowVals);
-                }
-            });
-            document.getElementById(cfg.inputId).value = JSON.stringify(finalData);
-        });
-    }
 </script>
 </body>
 </html>

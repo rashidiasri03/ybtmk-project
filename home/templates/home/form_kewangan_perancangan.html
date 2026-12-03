@@ -126,11 +126,15 @@
 <!-- SUBMIT -->
 <div class="flex items-center justify-between pt-2">
     <a href="{% url 'home:pilih_modul' fp.pk %}" class="flex items-center gap-2 px-5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50 transition">Batal</a>
-    <button type="submit" onclick="prepareSubmit()" class="btn-submit"><i class="fas fa-save mr-2"></i> Kemaskini Kewangan</button>
+    <button type="submit" class="btn-submit"><i class="fas fa-save mr-2"></i> Kemaskini Kewangan</button>
 </div>
 
 </form>
 </main>
+
+{# Data jadual "Tambah Row" sedia ada (format JSON yang selamat untuk JavaScript) #}
+{{ fp.k_kewangan.json_infrastruktur_baru|json_script:"data-json-infrastruktur-baru" }}
+{% include 'home/_jadual_dinamik.html' %}
 
 <script>
     function handleFile(inputElement, displayId) {
@@ -148,35 +152,13 @@
         if(wrap) { if(!show) wrap.classList.remove('hidden'); else wrap.classList.add('hidden'); }
     }
 
-    function addRow(tbodyId, placeholders, existingData = null) {
-        const tbody = document.getElementById(tbodyId);
-        const tr = document.createElement('tr');
-        let html = '';
-        placeholders.forEach((ph, index) => {
-            const val = existingData ? existingData[index] : '';
-            html += `<td><input type="text" class="dyn-input" placeholder="${ph}" value="${val}"></td>`;
-        });
-        html += `<td class="text-center"><button type="button" onclick="this.closest('tr').remove()" class="text-red-400 hover:text-red-600 p-1"><i class="fas fa-trash-alt"></i></button></td>`;
-        tr.innerHTML = html;
-        tbody.appendChild(tr);
-    }
-
+    // ── JADUAL DINAMIK (ADDING ROW) ──
+    // Fungsi addRow/daftarJadual datang dari home/_jadual_dinamik.html.
+    // Data jadual dikumpul secara automatik semasa borang dihantar.
     document.addEventListener("DOMContentLoaded", function() {
-        const rawInfra = '{{ fp.k_kewangan.json_infrastruktur_baru|safe|escapejs }}';
-        if(rawInfra && rawInfra !== '""' && rawInfra !== '[]') {
-            try { JSON.parse(rawInfra).forEach(row => addRow('tb-infra', ['Infrastruktur/Peralatan', 'Justifikasi'], row)); } catch(e) {}
-        }
+        daftarJadual({ tbody: 'tb-infra', input: 'json_infrastruktur_baru_data', data: 'data-json-infrastruktur-baru',
+                       placeholders: ['Infrastruktur/Peralatan', 'Justifikasi'] });
     });
-
-    function prepareSubmit() {
-        let data = [];
-        Array.from(document.getElementById('tb-infra').rows).forEach(tr => {
-            let rowVals = [];
-            tr.querySelectorAll('input').forEach(inp => rowVals.push(inp.value.trim()));
-            if(rowVals.some(v => v !== '')) data.push(rowVals);
-        });
-        document.getElementById('json_infrastruktur_baru_data').value = JSON.stringify(data);
-    }
 </script>
 </body>
 </html>

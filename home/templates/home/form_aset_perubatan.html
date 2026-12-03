@@ -158,11 +158,16 @@
 <!-- SUBMIT -->
 <div class="flex items-center justify-between pt-2">
     <a href="{% url 'home:pilih_modul' fp.pk %}" class="flex items-center gap-2 px-5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50 transition">Batal</a>
-    <button type="submit" onclick="prepareSubmit()" class="btn-submit"><i class="fas fa-save mr-2"></i> Kemaskini Aset</button>
+    <button type="submit" class="btn-submit"><i class="fas fa-save mr-2"></i> Kemaskini Aset</button>
 </div>
 
 </form>
 </main>
+
+{# Data jadual "Tambah Row" sedia ada (format JSON yang selamat untuk JavaScript) #}
+{{ fp.k_aset_perubatan.json_peralatan|json_script:"data-json-peralatan" }}
+{{ fp.k_aset_perubatan.json_aset_tidak_spec|json_script:"data-json-aset-tidak-spec" }}
+{% include 'home/_jadual_dinamik.html' %}
 
 <script>
     function handleFile(inputElement, displayId) {
@@ -178,44 +183,15 @@
         inputElement.parentElement.classList.add('border-emerald-400', 'bg-emerald-50');
     }
 
-    function addRow(tbodyId, placeholders, existingData = null) {
-        const tbody = document.getElementById(tbodyId);
-        const tr = document.createElement('tr');
-        let html = '';
-        placeholders.forEach((ph, index) => {
-            const val = existingData ? existingData[index] : '';
-            html += `<td><input type="text" class="dyn-input" placeholder="${ph}" value="${val}"></td>`;
-        });
-        html += `<td class="text-center"><button type="button" onclick="this.closest('tr').remove()" class="text-red-400 hover:text-red-600 p-1"><i class="fas fa-trash-alt"></i></button></td>`;
-        tr.innerHTML = html;
-        tbody.appendChild(tr);
-    }
-
+    // ── JADUAL DINAMIK (ADDING ROW) ──
+    // Fungsi addRow/daftarJadual datang dari home/_jadual_dinamik.html.
+    // Data jadual dikumpul secara automatik semasa borang dihantar.
     document.addEventListener("DOMContentLoaded", function() {
-        const rawPeralatan = '{{ fp.k_aset_perubatan.json_peralatan|safe|escapejs }}';
-        if(rawPeralatan && rawPeralatan !== '""' && rawPeralatan !== '[]') {
-            try { JSON.parse(rawPeralatan).forEach(row => addRow('tbody-peralatan', ['Nama Peralatan', 'Kuantiti', 'Kerap/Sederhana/Jarang', 'Baik/Rosak'], row)); } catch(e) {}
-        }
-        const rawTidakSpec = '{{ fp.k_aset_perubatan.json_aset_tidak_spec|safe|escapejs }}';
-        if(rawTidakSpec && rawTidakSpec !== '""' && rawTidakSpec !== '[]') {
-            try { JSON.parse(rawTidakSpec).forEach(row => addRow('tbody-aset-tidak-spec', ['Nama Aset', 'Sebab/Justifikasi'], row)); } catch(e) {}
-        }
+        daftarJadual({ tbody: 'tbody-peralatan', input: 'json_peralatan_data', data: 'data-json-peralatan',
+                       placeholders: ['Nama Peralatan', 'Kuantiti', 'Kerap/Sederhana/Jarang', 'Baik/Rosak'] });
+        daftarJadual({ tbody: 'tbody-aset-tidak-spec', input: 'json_aset_tidak_spec_data', data: 'data-json-aset-tidak-spec',
+                       placeholders: ['Nama Aset', 'Sebab/Justifikasi'] });
     });
-
-    function getTableData(tbodyId) {
-        let data = [];
-        Array.from(document.getElementById(tbodyId).rows).forEach(tr => {
-            let rowVals = [];
-            tr.querySelectorAll('input').forEach(inp => rowVals.push(inp.value.trim()));
-            if(rowVals.some(v => v !== '')) data.push(rowVals);
-        });
-        return JSON.stringify(data);
-    }
-
-    function prepareSubmit() {
-        document.getElementById('json_peralatan_data').value = getTableData('tbody-peralatan');
-        document.getElementById('json_aset_tidak_spec_data').value = getTableData('tbody-aset-tidak-spec');
-    }
 </script>
 </body>
 </html>

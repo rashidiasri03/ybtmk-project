@@ -184,7 +184,7 @@
             </table>
         </div>
         <button type="button" onclick="addRow('tbody-sistem', ['Cth: PhIS', 'Cth: Pendaftaran Pesakit', 'Cth: Berfungsi dengan baik'])" class="text-[10px] font-bold text-cyan-600 bg-cyan-50 hover:bg-cyan-100 px-3 py-1.5 rounded-lg transition border border-cyan-200 shadow-sm">+ Tambah Sistem</button>
-        <input type="hidden" name="json_sistem" id="json_sistem">
+        <input type="hidden" name="json_sistem_data" id="json_sistem_data">
     </div>
 </div>
 
@@ -208,11 +208,15 @@
 <!-- SUBMIT -->
 <div class="flex items-center justify-between pt-2">
     <a href="{% url 'home:pilih_modul' fp.pk %}" class="flex items-center gap-2 px-5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50 transition shadow-sm">Batal</a>
-    <button type="submit" onclick="prepareSubmit()" class="btn-submit"><i class="fas fa-save mr-2"></i> Kemaskini Rangkaian & Digital</button>
+    <button type="submit" class="btn-submit"><i class="fas fa-save mr-2"></i> Kemaskini Rangkaian & Digital</button>
 </div>
 
 </form>
 </main>
+
+{# Data jadual "Tambah Row" sedia ada (format JSON yang selamat untuk JavaScript) #}
+{{ fp.k_digital.json_sistem|json_script:"data-json-sistem" }}
+{% include 'home/_jadual_dinamik.html' %}
 
 <script>
     // ── FILE UPLOAD LOGIC ──
@@ -235,43 +239,12 @@
     }
 
     // ── JADUAL DINAMIK SENARAI SISTEM ──
-    function addRow(tbodyId, placeholders, existingData = null) {
-        const tbody = document.getElementById(tbodyId);
-        const tr = document.createElement('tr');
-        let html = '';
-        placeholders.forEach((ph, index) => {
-            const val = existingData ? existingData[index] : '';
-            html += `<td><input type="text" class="dyn-input" placeholder="${ph}" value="${val}"></td>`;
-        });
-        html += `<td class="text-center"><button type="button" onclick="this.closest('tr').remove()" class="text-slate-400 hover:text-red-500 p-1"><i class="fas fa-trash-alt"></i></button></td>`;
-        tr.innerHTML = html;
-        tbody.appendChild(tr);
-    }
-
+    // Fungsi addRow/daftarJadual datang dari home/_jadual_dinamik.html.
+    // Data jadual dikumpul secara automatik semasa borang dihantar.
     document.addEventListener("DOMContentLoaded", function() {
-        const rawSistem = '{{ fp.k_digital.json_sistem|safe|escapejs }}';
-        if(rawSistem && rawSistem !== '""' && rawSistem !== '[]' && rawSistem !== 'None') {
-            try {
-                const dataSistem = JSON.parse(rawSistem.replace(/"/g,'"'));
-                if(Array.isArray(dataSistem)) {
-                    dataSistem.forEach(row => addRow('tbody-sistem', ['Cth: PhIS', 'Cth: Pendaftaran Pesakit', 'Cth: Berfungsi dengan baik'], row));
-                    return;
-                }
-            } catch(e) { console.error("Ralat parse JSON jadual", e); }
-        }
-        addRow('tbody-sistem', ['Cth: PhIS', 'Cth: Pendaftaran Pesakit', 'Cth: Berfungsi dengan baik']);
+        daftarJadual({ tbody: 'tbody-sistem', input: 'json_sistem_data', data: 'data-json-sistem',
+                       placeholders: ['Cth: PhIS', 'Cth: Pendaftaran Pesakit', 'Cth: Berfungsi dengan baik'] });
     });
-
-    function prepareSubmit() {
-        const tbody = document.getElementById('tbody-sistem');
-        let finalData = [];
-        Array.from(tbody.rows).forEach(tr => {
-            let rowVals = [];
-            tr.querySelectorAll('input').forEach(inp => rowVals.push(inp.value.trim()));
-            if(rowVals.some(v => v !== '')) { finalData.push(rowVals); }
-        });
-        document.getElementById('json_sistem').value = JSON.stringify(finalData);
-    }
 </script>
 </body>
 </html>

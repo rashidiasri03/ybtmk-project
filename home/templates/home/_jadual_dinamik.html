@@ -1,0 +1,145 @@
+{% comment %}
+    Jadual Dinamik ("Tambah Row") - kod dikongsi oleh borang profiling 7 kluster.
+
+    Cara guna dalam borang:
+      1. Data sedia ada dihantar dengan selamat menggunakan json_script:
+           {{ fp.k_infrastruktur.json_kebakaran_aktif|json_script:"data-json-kebakaran-aktif" }}
+      2. Daftar jadual selepas halaman dimuatkan:
+           daftarJadual({ tbody: 'tbody-kebakaran-aktif', input: 'json_kebakaran_aktif_data',
+                          data: 'data-json-kebakaran-aktif', placeholders: ['Jenis', 'Unit', 'Keadaan'] });
+      3. Butang tambah baris:  onclick="addRow('tbody-kebakaran-aktif', ['Jenis', 'Unit', 'Keadaan'])"
+
+    Data jadual dikumpul secara automatik semasa borang dihantar (submit).
+    Jika data sedia ada tidak dapat dibaca, jadual itu TIDAK dihantar supaya
+    data lama dalam pangkalan data tidak terpadam.
+{% endcomment %}
+<script>
+(function () {
+    'use strict';
+
+    var senaraiJadual = [];
+
+    function teksSel(nilai) {
+        return (nilai === null || nilai === undefined) ? '' : String(nilai);
+    }
+
+    function selBaris(baris) {
+        if (Array.isArray(baris)) return baris.map(teksSel);
+        if (baris && typeof baris === 'object') {
+            return Object.keys(baris).map(function (k) { return teksSel(baris[k]); });
+        }
+        if (baris === null || baris === undefined) return [];
+        return [teksSel(baris)];
+    }
+
+    // Bina satu baris jadual menggunakan DOM (nilai berisi tanda petik tidak merosakkan input)
+    function binaBaris(tbody, placeholders, baris) {
+        var nilai = baris ? selBaris(baris) : [];
+        var bilLajur = Math.max(placeholders.length, nilai.length);
+        var tr = document.createElement('tr');
+
+        for (var i = 0; i < bilLajur; i++) {
+            var td = document.createElement('td');
+            var input = document.createElement('input');
+            input.type = 'text';
+            input.className = 'dyn-input';
+            input.placeholder = placeholders[i] || '';
+            input.value = (nilai[i] !== undefined) ? nilai[i] : '';
+            td.appendChild(input);
+            tr.appendChild(td);
+        }
+
+        var tdBuang = document.createElement('td');
+        tdBuang.className = 'text-center';
+        var butang = document.createElement('button');
+        butang.type = 'button';
+        butang.title = 'Buang baris';
+        butang.className = 'text-red-400 hover:text-red-600 p-1 transition';
+        butang.innerHTML = '<i class="fas fa-trash-alt"></i>';
+        butang.addEventListener('click', function () { tr.remove(); });
+        tdBuang.appendChild(butang);
+        tr.appendChild(tdBuang);
+
+        tbody.appendChild(tr);
+        return tr;
+    }
+
+    function paparAmaranGagalMuat(tbody) {
+        var bekas = tbody.closest('table');
+        bekas = bekas ? bekas.parentElement : tbody;
+        var nota = document.createElement('p');
+        nota.className = 'text-[11px] font-bold text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-2';
+        nota.textContent = 'Data jadual sedia ada tidak dapat dipaparkan. Untuk mengelakkan data hilang, '
+            + 'jadual ini tidak akan disimpan semasa anda menekan Simpan. Sila maklumkan kepada pentadbir sistem.';
+        bekas.parentNode.insertBefore(nota, bekas);
+    }
+
+    // Dipanggil oleh butang "+ Tambah ..." dalam borang
+    window.addRow = function (tbodyId, placeholders, baris) {
+        var tbody = document.getElementById(tbodyId);
+        if (!tbody) return null;
+        return binaBaris(tbody, placeholders || [], baris || null);
+    };
+
+    // Daftar satu jadual dan muatkan data sedia ada ke dalamnya
+    window.daftarJadual = function (cfg) {
+        var tbody = document.getElementById(cfg.tbody);
+        var input = document.getElementById(cfg.input);
+        if (!tbody || !input) {
+            console.error('Jadual dinamik: elemen tidak dijumpai', cfg);
+            return;
+        }
+
+        var jadual = { tbody: tbody, input: input, dimuat: true };
+        var data = [];
+        var elData = cfg.data ? document.getElementById(cfg.data) : null;
+        if (elData) {
+            try {
+                var hasil = JSON.parse(elData.textContent);
+                if (Array.isArray(hasil)) {
+                    data = hasil;
+                } else if (hasil !== null && hasil !== '') {
+                    jadual.dimuat = false;
+                }
+            } catch (e) {
+                jadual.dimuat = false;
+            }
+        }
+
+        if (jadual.dimuat) {
+            data.forEach(function (baris) { binaBaris(tbody, cfg.placeholders || [], baris); });
+        } else {
+            console.error('Jadual dinamik: data sedia ada tidak dapat dibaca untuk ' + cfg.tbody);
+            paparAmaranGagalMuat(tbody);
+        }
+
+        // Satu baris kosong sebagai panduan jika jadual masih kosong
+        if (tbody.rows.length === 0 && cfg.barisKosong !== false) {
+            binaBaris(tbody, cfg.placeholders || [], null);
+        }
+        senaraiJadual.push(jadual);
+    };
+
+    function kumpulData(jadual) {
+        var hasil = [];
+        Array.prototype.forEach.call(jadual.tbody.rows, function (tr) {
+            var sel = Array.prototype.map.call(tr.querySelectorAll('input'), function (inp) {
+                return inp.value.trim();
+            });
+            // Hanya simpan baris yang sekurang-kurangnya satu sel diisi
+            if (sel.some(function (v) { return v !== ''; })) hasil.push(sel);
+        });
+        return hasil;
+    }
+
+    // Tukar semua jadual kepada teks JSON dalam input tersembunyi masing-masing
+    window.kumpulSemuaJadual = function () {
+        senaraiJadual.forEach(function (jadual) {
+            jadual.input.value = jadual.dimuat ? JSON.stringify(kumpulData(jadual)) : '';
+        });
+    };
+
+    // Kumpul data jadual setiap kali borang dihantar (klik butang atau tekan Enter)
+    document.addEventListener('submit', function () { window.kumpulSemuaJadual(); }, true);
+})();
+</script>
