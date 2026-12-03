@@ -45,8 +45,8 @@ if DEBUG:
         }
     }
 else:
-    ALLOWED_HOSTS = ['ybtmk.michma.org', 'ybtmk.healomic.com', 'localhost', '127.0.0.1']
-    CSRF_TRUSTED_ORIGINS = ['https://ybtmk.michma.org', 'https://ybtmk.healomic.com']
+    ALLOWED_HOSTS = ['ybtmk.michma.org', 'ybtmk.healomic.com', 'localhost', '127.0.0.1', 'ybtmk-project.onrender.com']
+    CSRF_TRUSTED_ORIGINS = ['https://ybtmk.michma.org', 'https://ybtmk-project.onrender.com']
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.mysql',
