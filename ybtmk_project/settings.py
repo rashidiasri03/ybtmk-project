@@ -142,5 +142,52 @@ STATICFILES_DIRS = [BASE_DIR / 'static'] if (BASE_DIR / 'static').exists() else 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 
+# ==============================================================================
+# STORAN FAIL MUAT NAIK (Cloudflare R2)
+# Jika KEEMPAT-EMPAT environment variable R2 di bawah diset di Render, semua fail
+# muat naik (dokumen profiling, wishlist, templat) disimpan dalam bucket R2 dan
+# kekal walaupun Render redeploy/restart. Jika tidak diset, Django guna folder
+# media/ tempatan seperti sebelum ini (sesuai untuk pembangunan di komputer).
+#   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME
+# Bucket adalah PERSENDIRIAN: pautan fail ditandatangani dan tamat dalam 1 jam.
+# ==============================================================================
+R2_ACCOUNT_ID = os.environ.get('R2_ACCOUNT_ID', '').strip()
+R2_ACCESS_KEY_ID = os.environ.get('R2_ACCESS_KEY_ID', '').strip()
+R2_SECRET_ACCESS_KEY = os.environ.get('R2_SECRET_ACCESS_KEY', '').strip()
+R2_BUCKET_NAME = os.environ.get('R2_BUCKET_NAME', '').strip()
+GUNA_R2 = all([R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME])
+
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+}
+
+if GUNA_R2:
+    from botocore.config import Config as BotoConfig
+
+    STORAGES['default'] = {
+        'BACKEND': 'storages.backends.s3.S3Storage',
+        'OPTIONS': {
+            'bucket_name': R2_BUCKET_NAME,
+            'endpoint_url': f'https://{R2_ACCOUNT_ID}.r2.cloudflarestorage.com',
+            'access_key': R2_ACCESS_KEY_ID,
+            'secret_key': R2_SECRET_ACCESS_KEY,
+            'region_name': 'auto',
+            'default_acl': None,
+            # Jangan tulis ganti fail yang sama nama (fail lama dipadam selepas simpan)
+            'file_overwrite': False,
+            # Bucket persendirian: pautan fail ditandatangani, sah selama 1 jam
+            'querystring_auth': True,
+            'querystring_expire': 3600,
+            'client_config': BotoConfig(
+                signature_version='s3v4',
+                # boto3 >= 1.36 hantar checksum secara lalai; hadkan kepada yang wajib sahaja untuk R2
+                request_checksum_calculation='when_required',
+                response_checksum_validation='when_required',
+                retries={'max_attempts': 3, 'mode': 'standard'},
+            ),
+        },
+    }
+
 # Default primary key field type
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'

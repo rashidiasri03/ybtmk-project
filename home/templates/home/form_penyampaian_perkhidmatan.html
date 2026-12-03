@@ -140,7 +140,7 @@
                 </div>
             </div>
             {% if templat_program %}
-                <a href="{{ templat_program.fail_templat.url }}" class="text-[10px] font-bold text-rose-600 hover:underline mt-2 block text-right">
+                <a href="{% url 'home:muat_turun_templat' templat_program.pk %}" class="text-[10px] font-bold text-rose-600 hover:underline mt-2 block text-right">
                     <i class="fas fa-download"></i> Muat Turun Templat
                 </a>
             {% else %}
@@ -161,7 +161,7 @@
                 </div>
             </div>
             {% if templat_penyakit %}
-                <a href="{{ templat_penyakit.fail_templat.url }}" class="text-[10px] font-bold text-rose-600 hover:underline mt-2 block text-right">
+                <a href="{% url 'home:muat_turun_templat' templat_penyakit.pk %}" class="text-[10px] font-bold text-rose-600 hover:underline mt-2 block text-right">
                     <i class="fas fa-download"></i> Muat Turun Templat
                 </a>
             {% else %}
@@ -251,7 +251,7 @@
                 </div>
             </div>
             {% if templat_fasiliti %}
-                <a href="{{ templat_fasiliti.fail_templat.url }}" class="text-[10px] font-bold text-rose-600 hover:underline mt-2 block text-right">
+                <a href="{% url 'home:muat_turun_templat' templat_fasiliti.pk %}" class="text-[10px] font-bold text-rose-600 hover:underline mt-2 block text-right">
                     <i class="fas fa-download"></i> Muat Turun Templat
                 </a>
             {% else %}

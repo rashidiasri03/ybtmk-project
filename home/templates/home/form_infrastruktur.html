@@ -257,7 +257,7 @@
             </div>
             <div class="mt-2 text-right">
                 {% if templat_aset_alih %}
-                    <a href="{{ templat_aset_alih.fail_templat.url }}" class="text-[10px] font-bold text-blue-600 hover:underline mt-2 block text-right">
+                    <a href="{% url 'home:muat_turun_templat' templat_aset_alih.pk %}" class="text-[10px] font-bold text-blue-600 hover:underline mt-2 block text-right">
                         <i class="fas fa-download"></i> Muat Turun Templat
                     </a>
                 {% else %}
@@ -285,7 +285,7 @@
             </div>
             <div class="mt-2 text-right">
                 {% if templat_aset_tak_alih %}
-                    <a href="{{ templat_aset_tak_alih.fail_templat.url }}" class="text-[10px] font-bold text-blue-600 hover:underline mt-2 block text-right">
+                    <a href="{% url 'home:muat_turun_templat' templat_aset_tak_alih.pk %}" class="text-[10px] font-bold text-blue-600 hover:underline mt-2 block text-right">
                         <i class="fas fa-download"></i> Muat Turun Templat
                     </a>
                 {% else %}
@@ -360,7 +360,7 @@
         </div>
     </div>
     {% if templat_pekerja_keselamatan %}
-    <a href="{{ templat_pekerja_keselamatan.fail_templat.url }}" class="text-[10px] font-bold text-blue-600 hover:underline mt-2 block text-right">
+    <a href="{% url 'home:muat_turun_templat' templat_pekerja_keselamatan.pk %}" class="text-[10px] font-bold text-blue-600 hover:underline mt-2 block text-right">
         <i class="fas fa-download"></i> Muat Turun Templat
     </a>
 {% else %}

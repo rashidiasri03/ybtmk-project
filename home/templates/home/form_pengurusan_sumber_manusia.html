@@ -144,7 +144,7 @@
             </div>
         </div>
         {% if templat_kakitangan %}
-            <a href="{{ templat_kakitangan.fail_templat.url }}" class="text-[10px] font-bold text-purple-600 hover:underline mt-2 block text-right">
+            <a href="{% url 'home:muat_turun_templat' templat_kakitangan.pk %}" class="text-[10px] font-bold text-purple-600 hover:underline mt-2 block text-right">
                 <i class="fas fa-download"></i> Muat Turun Templat Excel
             </a>
         {% else %}

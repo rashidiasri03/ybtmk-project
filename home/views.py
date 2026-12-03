@@ -17,8 +17,11 @@ from django.views.decorators.csrf import csrf_exempt
 from .models import SoalanTambahan, JawapanSoalanTambahan
 from .forms import AsetKenderaanForm
 from .models import AsetKenderaan
-from django.http import HttpResponse
+from django.http import HttpResponse, FileResponse
+from django.utils.html import escape
 from django.db import connection, transaction
+import os
+import re
 import traceback
 from .medan_profiling import (
     MEDAN_INFRASTRUKTUR, MEDAN_ASET_PERUBATAN, MEDAN_SUMBER_MANUSIA,
@@ -1808,6 +1811,105 @@ def edit_latar_belakang(request, pk):
 
 
 # ══════════════════════════════════════════════════════════════════
+# TEMPLAT DOKUMEN (butang "Muat Turun Templat")
+# ══════════════════════════════════════════════════════════════════
+def _fail_wujud(fail):
+    """True jika FileField ada nilai DAN fail itu benar-benar wujud dalam storan."""
+    if not fail or not fail.name:
+        return False
+    try:
+        return fail.storage.exists(fail.name)
+    except Exception:
+        return False
+
+
+def _cari_templat(tajuk):
+    """
+    Templat terkini bagi sesuatu jenis, hanya jika failnya wujud dalam storan.
+    Pulangkan None jika tiada, supaya borang papar "Templat belum dimuat naik"
+    dan bukan butang yang membawa kepada ralat 404.
+    """
+    templat = TemplatDokumen.objects.filter(tajuk=tajuk).order_by('-dikemaskini_pada', '-pk').first()
+    return templat if templat and _fail_wujud(templat.fail_templat) else None
+
+
+@login_required
+def muat_turun_templat(request, pk):
+    """Muat turun fail templat dengan nama fail yang kemas (contoh: Templat - Senarai Aset Alih.xlsx)."""
+    templat = get_object_or_404(TemplatDokumen, pk=pk)
+    if not _fail_wujud(templat.fail_templat):
+        return HttpResponse(
+            '<div style="font-family:sans-serif;max-width:520px;margin:60px auto;text-align:center">'
+            '<h2>Templat tidak dijumpai</h2>'
+            '<p>Fail templat ini tiada dalam storan. Sila minta pentadbir memuat naik semula templat.</p>'
+            '<p><a href="javascript:history.back()">&larr; Kembali</a></p></div>',
+            status=404,
+        )
+    sambungan = os.path.splitext(templat.fail_templat.name)[1]
+    nama = re.sub(r'[\\/:*?"<>|]+', ' ', f'Templat - {templat}').strip()
+    return FileResponse(templat.fail_templat.open('rb'), as_attachment=True, filename=f'{nama}{sambungan}')
+
+
+@login_required
+@user_passes_test(lambda u: u.is_superuser)
+def semak_storan(request):
+    """
+    Halaman semakan Superuser: uji tulis / baca / padam satu fail kecil dalam storan
+    semasa (R2 atau folder tempatan) dan senaraikan templat yang failnya hilang.
+    """
+    from django.conf import settings as tetapan
+    from django.core.files.base import ContentFile
+    from django.core.files.storage import default_storage
+    from django.utils import timezone
+
+    keputusan = []
+
+    def pastikan(syarat, mesej_gagal):
+        if not syarat:
+            raise Exception(mesej_gagal)
+        return 'OK'
+
+    def langkah(nama, fungsi):
+        try:
+            hasil = fungsi()
+            keputusan.append((True, nama, hasil or 'OK'))
+            return True
+        except Exception as e:
+            keputusan.append((False, nama, f'{type(e).__name__}: {e}'))
+            return False
+
+    jenis = default_storage.__class__.__name__  # LazyObject memulangkan kelas storan sebenar
+    keputusan.append((True, 'Jenis storan', f'{jenis} ({"Cloudflare R2" if getattr(tetapan, "GUNA_R2", False) else "folder tempatan - fail AKAN HILANG bila redeploy"})'))
+
+    nama_ujian = f'semakan_storan/ujian_{timezone.now():%Y%m%d_%H%M%S}.txt'
+    disimpan = {}
+    if langkah('Tulis fail ujian', lambda: disimpan.setdefault('nama', default_storage.save(nama_ujian, ContentFile(b'ujian ybtmk')))):
+        nama = disimpan['nama']
+        langkah('Fail wujud selepas ditulis', lambda: pastikan(default_storage.exists(nama), 'Fail tidak dijumpai'))
+        def baca_semula():
+            with default_storage.open(nama, 'rb') as f:
+                return pastikan(f.read() == b'ujian ybtmk', 'Kandungan tidak sama')
+        langkah('Baca semula kandungan', baca_semula)
+        langkah('Jana pautan fail', lambda: default_storage.url(nama)[:80] + '...')
+        langkah('Padam fail ujian', lambda: default_storage.delete(nama))
+
+    hilang = [str(t) for t in TemplatDokumen.objects.all() if not _fail_wujud(t.fail_templat)]
+    keputusan.append((not hilang, 'Templat yang failnya hilang (perlu dimuat naik semula di /admin/)',
+                      ', '.join(hilang) if hilang else 'Tiada - semua templat ada'))
+
+    baris = ''.join(
+        f'<tr><td style="padding:8px">{"✅" if ok else "❌"}</td><td style="padding:8px"><b>{nama}</b></td>'
+        f'<td style="padding:8px;word-break:break-all">{escape(str(hasil))}</td></tr>'
+        for ok, nama, hasil in keputusan
+    )
+    return HttpResponse(
+        '<div style="font-family:sans-serif;max-width:900px;margin:40px auto">'
+        '<h2>Semakan Storan Fail</h2><table border="1" style="border-collapse:collapse;width:100%">'
+        f'{baris}</table><p><a href="/superadmin/">&larr; Kembali ke panel Superadmin</a></p></div>'
+    )
+
+
+# ══════════════════════════════════════════════════════════════════
 # PEMBANTU SIMPAN KLUSTER (digunakan oleh Modul 2 hingga 7)
 # ══════════════════════════════════════════════════════════════════
 def _simpan_kluster(request, fp, nama_pautan, KelasKluster, senarai_medan):
@@ -1844,9 +1946,9 @@ def edit_infrastruktur(request, pk):
         messages.success(request, 'Modul 2: Infrastruktur Fasiliti berjaya dikemaskini.')
         return redirect('home:pilih_modul', pk=fp.pk)
 
-    templat_aset_alih = TemplatDokumen.objects.filter(tajuk='Aset Alih').first()
-    templat_aset_tak_alih = TemplatDokumen.objects.filter(tajuk='Aset Tak Alih').first()
-    templat_pekerja_keselamatan = TemplatDokumen.objects.filter(tajuk='Pekerja Keselamatan').first()
+    templat_aset_alih = _cari_templat('Aset Alih')
+    templat_aset_tak_alih = _cari_templat('Aset Tak Alih')
+    templat_pekerja_keselamatan = _cari_templat('Pekerja Keselamatan')
     
     return render(request, 'home/form_infrastruktur.html', {
         'mode': 'edit', 
@@ -1869,7 +1971,12 @@ def edit_aset_perubatan(request, pk):
         messages.success(request, 'Modul 3: Aset Perubatan berjaya dikemaskini.')
         return redirect('home:pilih_modul', pk=fp.pk)
 
-    return render(request, 'home/form_aset_perubatan.html', {'mode': 'edit', 'fp': fp})
+    return render(request, 'home/form_aset_perubatan.html', {
+        'mode': 'edit',
+        'fp': fp,
+        'templat_peralatan': _cari_templat('Peralatan Perubatan'),
+        'templat_aset_tidak_spec': _cari_templat('Aset Tidak Spec'),
+    })
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -1920,7 +2027,7 @@ def edit_pengurusan_sumber_manusia(request, pk):
             'is_wajib': s.is_wajib, 'jawapan_teks': j_teks, 'jawapan_fail': j_fail,
         })
 
-    templat_kakitangan = TemplatDokumen.objects.filter(tajuk='Kakitangan').first()
+    templat_kakitangan = _cari_templat('Kakitangan')
     
     return render(request, 'home/form_pengurusan_sumber_manusia.html', {
         'mode': 'edit', 
@@ -1942,9 +2049,9 @@ def edit_penyampaian_perkhidmatan(request, pk):
         messages.success(request, 'Modul 5: Penyampaian Perkhidmatan berjaya dikemaskini.')
         return redirect('home:pilih_modul', pk=fp.pk)
 
-    templat_program = TemplatDokumen.objects.filter(tajuk='Program').first()
-    templat_penyakit = TemplatDokumen.objects.filter(tajuk='Penyakit').first()
-    templat_fasiliti = TemplatDokumen.objects.filter(tajuk='Fasiliti Terdekat').first()
+    templat_program = _cari_templat('Program')
+    templat_penyakit = _cari_templat('Penyakit')
+    templat_fasiliti = _cari_templat('Fasiliti Terdekat')
     
     return render(request, 'home/form_penyampaian_perkhidmatan.html', {
         'mode': 'edit', 
@@ -1984,7 +2091,7 @@ def edit_sistem_digital(request, pk):
         messages.success(request, 'Modul 7: Sistem Rangkaian & Digital berjaya dikemaskini.')
         return redirect('home:pilih_modul', pk=fp.pk)
 
-    templat_peranti = TemplatDokumen.objects.filter(tajuk='Peranti Digital').first()
+    templat_peranti = _cari_templat('Peranti Digital')
     
     return render(request, 'home/form_sistem_digital.html', {
         'mode': 'edit', 

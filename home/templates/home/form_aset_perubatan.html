@@ -93,6 +93,13 @@
                     {% endif %}
                 </div>
             </div>
+            {% if templat_peralatan %}
+                <a href="{% url 'home:muat_turun_templat' templat_peralatan.pk %}" class="text-[10px] font-bold text-teal-600 hover:underline mt-2 block text-right">
+                    <i class="fas fa-download"></i> Muat Turun Templat
+                </a>
+            {% else %}
+                <span class="text-[10px] text-slate-400 italic mt-2 block text-right">Templat belum dimuat naik oleh Admin.</span>
+            {% endif %}
         </div>
     </div>
 
@@ -121,6 +128,13 @@
                     {% endif %}
                 </div>
             </div>
+            {% if templat_aset_tidak_spec %}
+                <a href="{% url 'home:muat_turun_templat' templat_aset_tidak_spec.pk %}" class="text-[10px] font-bold text-teal-600 hover:underline mt-2 block text-right">
+                    <i class="fas fa-download"></i> Muat Turun Templat
+                </a>
+            {% else %}
+                <span class="text-[10px] text-slate-400 italic mt-2 block text-right">Templat belum dimuat naik oleh Admin.</span>
+            {% endif %}
         </div>
     </div>
 </div>

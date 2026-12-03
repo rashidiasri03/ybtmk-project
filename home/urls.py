@@ -63,6 +63,10 @@ urlpatterns = [
     path('profiling/kewangan-perancangan/<int:pk>/edit/', views.edit_kewangan_perancangan, name='edit_kewangan_perancangan'),
     path('profiling/digital/<int:pk>/edit/', views.edit_sistem_digital, name='edit_sistem_digital'),
 
+    # Templat dokumen & semakan storan fail (Cloudflare R2)
+    path('templat/<int:pk>/muat-turun/', views.muat_turun_templat, name='muat_turun_templat'),
+    path('superadmin/semak-storan/', views.semak_storan, name='semak_storan'),
+
     # Masalah ketiadaan Shell render & Firewall Bluehost
     path('auto-fix-db/', views.auto_fix_db, name='auto_fix_db'),
 ]

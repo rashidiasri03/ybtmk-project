@@ -1,6 +1,8 @@
 ﻿asgiref==3.12.1
+boto3==1.44.18
 certifi==2026.7.22
 Django==6.1
+django-storages==1.14.6
 gunicorn==26.2.0
 mysqlclient==2.2.8
 PyMySQL==1.2.0
