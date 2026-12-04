@@ -29,7 +29,7 @@
             <div class="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center"><img src="{% static 'home/images/jata negara.png' %}" alt="KKM" class="w-6 h-6 object-contain"></div>
             <div><p class="text-[9px] font-bold tracking-widest text-indigo-600 uppercase leading-none">KKM</p><p class="text-sm font-extrabold text-slate-800 leading-none">Latar Belakang</p></div>
         </div>
-        <a href="{% url 'home:pilih_modul' fp.pk %}" class="flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50">Kembali</a>
+        <a href="{% if fp %}{% url 'home:pilih_modul' fp.pk %}{% else %}{% url 'home:senarai_fasiliti' %}{% endif %}" class="flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50">Kembali</a>
     </div>
 </nav>
 
@@ -37,7 +37,7 @@
     <div class="absolute inset-0 opacity-10" style="background-image:radial-gradient(circle,#fff 1px,transparent 1px);background-size:24px 24px;"></div>
     <div class="relative z-10 px-10 py-7">
         <h1 class="text-white text-xl font-extrabold mb-1">BAHAGIAN 1: LATAR BELAKANG</h1>
-        <p class="text-indigo-100 text-xs opacity-80">{{ fp.nama_fasiliti }}</p>
+        <p class="text-indigo-100 text-xs opacity-80">{% if mode == 'tambah' %}Tambah Fasiliti Baharu: lengkapkan maklumat asas, kemudian isi Bahagian 2 hingga 7{% else %}{{ fp.nama_fasiliti }}{% endif %}</p>
     </div>
 </div>
 
@@ -119,8 +119,8 @@
 </div>
 
 <div class="flex items-center justify-between pt-2">
-    <a href="{% url 'home:pilih_modul' fp.pk %}" class="flex items-center gap-2 px-5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50 transition">Batal</a>
-    <button type="submit" class="btn-submit"><i class="fas fa-save mr-2"></i> Kemaskini Latar Belakang</button>
+    <a href="{% if fp %}{% url 'home:pilih_modul' fp.pk %}{% else %}{% url 'home:senarai_fasiliti' %}{% endif %}" class="flex items-center gap-2 px-5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50 transition">Batal</a>
+    <button type="submit" class="btn-submit"><i class="fas fa-save mr-2"></i> {% if mode == 'tambah' %}Simpan &amp; Teruskan ke Bahagian 2{% else %}Kemaskini Latar Belakang{% endif %}</button>
 </div>
 </form>
 </main>

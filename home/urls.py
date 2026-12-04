@@ -65,6 +65,7 @@ urlpatterns = [
 
     # Templat dokumen & semakan storan fail (Cloudflare R2)
     path('templat/<int:pk>/muat-turun/', views.muat_turun_templat, name='muat_turun_templat'),
+    path('profiling/<int:pk>/fail/<str:kluster>/<str:medan>/', views.fail_profil, name='fail_profil'),
     path('superadmin/semak-storan/', views.semak_storan, name='semak_storan'),
 
     # Masalah ketiadaan Shell render & Firewall Bluehost

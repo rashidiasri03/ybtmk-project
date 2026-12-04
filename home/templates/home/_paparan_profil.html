@@ -1,0 +1,101 @@
+{% comment %}
+    Paparan profil fasiliti Bahagian 1 - 7 (dikongsi oleh halaman detail Admin/JKN/Superuser
+    dan halaman Top Management). Data dibina oleh home/paparan_profil.py -> bina_paparan(fp).
+    Konteks: paparan (senarai bahagian), boleh_edit (True = papar pautan "Kemaskini").
+{% endcomment %}
+{% for b in paparan %}
+<div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden mb-5 print-avoid-break">
+    <!-- Kepala bahagian -->
+    <div class="flex items-center gap-3 px-5 py-3.5 border-b border-slate-100 bg-{{ b.warna }}-50/60">
+        <div class="w-9 h-9 rounded-xl flex items-center justify-center bg-{{ b.warna }}-100 text-{{ b.warna }}-600 flex-shrink-0">
+            <i class="fas {{ b.ikon }} text-sm"></i>
+        </div>
+        <div class="flex-1 min-w-0">
+            <h3 class="font-bold text-slate-800 text-sm">Bahagian {{ b.no }}: {{ b.tajuk }}</h3>
+            <p class="text-[11px] text-slate-400">{{ b.sub }}</p>
+        </div>
+        {% if b.ada_data %}
+            <span class="text-[10px] font-bold px-2.5 py-1 rounded-full whitespace-nowrap
+                {% if b.dijawab == b.jumlah %}bg-emerald-100 text-emerald-700{% elif b.dijawab %}bg-amber-100 text-amber-700{% else %}bg-slate-100 text-slate-500{% endif %}">
+                {{ b.dijawab }}/{{ b.jumlah }} dijawab
+            </span>
+        {% else %}
+            <span class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-500 whitespace-nowrap">Belum diisi</span>
+        {% endif %}
+        {% if boleh_edit and b.url_edit %}
+            <a href="{{ b.url_edit }}" class="no-print text-[11px] font-bold text-{{ b.warna }}-600 hover:underline whitespace-nowrap ml-1">
+                <i class="fas fa-pen"></i> Kemaskini
+            </a>
+        {% endif %}
+    </div>
+
+    {% for s in b.seksyen %}
+    {% if s.item %}
+    <div class="px-5 pt-3 pb-1">
+        <p class="text-[10px] font-extrabold tracking-wider uppercase text-{{ b.warna }}-600">{{ s.tajuk }}</p>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2">
+        {% for i in s.item %}
+        <div class="px-5 py-3 border-b border-slate-50 {% if i.jenis == 'jadual' or i.jenis == 'kenderaan' or i.jenis == 'senarai' or i.panjang %}md:col-span-2{% endif %}">
+            <p class="text-[11px] font-semibold text-slate-400 mb-1 leading-snug">{{ i.label }}</p>
+
+            {% if i.jenis == 'ya_tidak' %}
+                {% if i.ya == True %}
+                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-green-50 text-green-700 border border-green-200"><i class="fas fa-check text-[10px]"></i> Ya</span>
+                {% elif i.ya == False %}
+                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-50 text-red-600 border border-red-200"><i class="fas fa-times text-[10px]"></i> Tidak</span>
+                {% else %}
+                    <span class="text-xs text-slate-300 italic">Belum dijawab</span>
+                {% endif %}
+                {% if i.nota %}<p class="text-xs text-slate-600 mt-1.5 whitespace-pre-wrap"><span class="font-semibold text-slate-500">Catatan:</span> {{ i.nota }}</p>{% endif %}
+
+            {% elif i.jenis == 'senarai' %}
+                {% if i.senarai %}
+                    <ul class="text-sm text-slate-700 list-disc ml-5 space-y-0.5">
+                        {% for v in i.senarai %}<li>{{ v }}</li>{% endfor %}
+                    </ul>
+                {% else %}<span class="text-xs text-slate-300 italic">Belum dijawab</span>{% endif %}
+
+            {% elif i.jenis == 'jadual' or i.jenis == 'kenderaan' %}
+                {% if i.baris %}
+                    <div class="overflow-x-auto rounded-lg border border-slate-200">
+                        <table class="w-full text-xs">
+                            <thead class="bg-slate-50 text-slate-500">
+                                <tr>
+                                    <th class="px-3 py-2 text-left font-bold w-8">#</th>
+                                    {% for l in i.lajur %}<th class="px-3 py-2 text-left font-bold">{{ l }}</th>{% endfor %}
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                {% for r in i.baris %}
+                                <tr>
+                                    <td class="px-3 py-2 text-slate-400">{{ forloop.counter }}</td>
+                                    {% for c in r %}<td class="px-3 py-2 text-slate-700 whitespace-pre-wrap">{{ c|default:"—" }}</td>{% endfor %}
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}<span class="text-xs text-slate-300 italic">Tiada rekod</span>{% endif %}
+
+            {% elif i.jenis == 'fail' %}
+                {% if i.ada %}
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-xs text-slate-600 truncate max-w-[220px]" title="{{ i.nama_fail }}"><i class="fas fa-file-alt text-slate-400 mr-1"></i>{{ i.nama_fail }}</span>
+                        <a href="{{ i.url }}" target="_blank" rel="noopener" class="no-print text-[11px] font-bold px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100"><i class="fas fa-eye"></i> Lihat</a>
+                        <a href="{{ i.url }}?muat_turun=1" class="no-print text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200"><i class="fas fa-download"></i> Muat Turun</a>
+                    </div>
+                {% else %}<span class="text-xs text-slate-300 italic">Tiada fail dimuat naik</span>{% endif %}
+
+            {% else %}
+                {% if i.nilai %}
+                    <p class="text-sm text-slate-700 font-medium {% if i.panjang %}whitespace-pre-wrap leading-relaxed{% endif %}">{{ i.nilai }}</p>
+                {% else %}<span class="text-xs text-slate-300 italic">Belum dijawab</span>{% endif %}
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+    {% endfor %}
+</div>
+{% endfor %}

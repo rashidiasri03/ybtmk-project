@@ -17,12 +17,15 @@ from django.views.decorators.csrf import csrf_exempt
 from .models import SoalanTambahan, JawapanSoalanTambahan
 from .forms import AsetKenderaanForm
 from .models import AsetKenderaan
-from django.http import HttpResponse, FileResponse
+from django.http import HttpResponse, FileResponse, Http404
+from django.conf import settings
+from django.urls import reverse
 from django.utils.html import escape
 from django.db import connection, transaction
 import os
 import re
 import traceback
+from .paparan_profil import bina_paparan, medan_fail_sah
 from .medan_profiling import (
     MEDAN_INFRASTRUKTUR, MEDAN_ASET_PERUBATAN, MEDAN_SUMBER_MANUSIA,
     MEDAN_PERKHIDMATAN, MEDAN_KEWANGAN, MEDAN_DIGITAL,
@@ -652,127 +655,49 @@ def edit_profil(request):
 @login_required
 def detail_fasiliti(request, pk):
     fp = get_object_or_404(FacilityProfile, pk=pk)
+    # Paparan Bahagian 1-7 yang SAMA untuk semua peranan (lihat home/paparan_profil.py)
+    konteks = {
+        'fp': fp,
+        'paparan': bina_paparan(fp),
+        'ada_ambulans': fp.senarai_kenderaan.filter(jenis_kenderaan='ambulan').exists(),
+    }
     if is_top_management_user(request.user):
-        return render(request, 'home/tm_detail_fasiliti.html', {'fp': fp})
-    return render(request, 'home/detail_fasiliti.html', {'fp': fp})
+        konteks['boleh_edit'] = False
+        return render(request, 'home/tm_detail_fasiliti.html', konteks)
+    konteks['boleh_edit'] = True
+    return render(request, 'home/detail_fasiliti.html', konteks)
 
 
 @login_required
 def fasiliti_api_detail(request, pk):
-    """JSON API — return all kluster data for one FacilityProfile (used by peta popup drawer)."""
+    """JSON API untuk drawer peta: maklumat header (k0) + Bahagian 1-7 dari paparan dikongsi."""
     from django.http import JsonResponse
     fp = get_object_or_404(FacilityProfile.objects.select_related(
-        'maklumat_asas', 'k_infrastruktur', 'k_aset_perubatan', 
+        'maklumat_asas', 'k_infrastruktur', 'k_aset_perubatan',
         'k_sumber_manusia', 'k_perkhidmatan', 'k_kewangan', 'k_digital'
     ), pk=pk)
 
     ma = fp.maklumat_asas
     def txt(val): return val if val else '—'
-    def yn(val): return 'Ya' if val else ('Tidak' if val == False else '—')
-
-    k1 = fp.k_infrastruktur
-    k2 = fp.k_sumber_manusia
-    k3 = fp.k_perkhidmatan
-    k4 = fp.k_aset_perubatan
-    k5 = fp.k_kewangan
-    k6 = fp.k_digital
 
     data = {
         'pk': fp.pk, 'status': fp.status, 'tahun': fp.tahun,
-        'edit_url': f'/profiling/{fp.pk}/edit/', 'detail_url': f'/profiling/{fp.pk}/detail/',
+        'edit_url': reverse('home:pilih_modul', args=[fp.pk]),
+        'detail_url': reverse('home:detail_fasiliti', args=[fp.pk]),
         'k0': {
             'nama': txt(ma.nama_fasiliti) if ma else '—',
             'jenis': ma.get_jenis_fasiliti_display() if ma else '—',
             'negeri': ma.get_negeri_display() if ma else '—',
             'daerah': txt(ma.daerah) if ma else '—',
-            'alamat': txt(ma.alamat) if ma else '—',
-            'poskod': txt(ma.poskod) if ma else '—',
             'lat': ma.latitud if ma else None,
             'lng': ma.longitud if ma else None,
             'status_lawatan': fp.status_lawatan,
             'nama_program': fp.nama_program_lawatan or '',
             'tarikh_lawatan': str(fp.tarikh_lawatan) if fp.tarikh_lawatan else '',
             'catatan': fp.catatan_lawatan or '',
-            'nama_responden': txt(ma.nama_responden) if ma else '—',
-            'jawatan_responden': txt(ma.jawatan_responden) if ma else '—',
-            'no_telefon_responden': txt(ma.no_telefon_responden) if ma else '—',
-            'emel_responden': txt(ma.emel_responden) if ma else '—',
-            'zon': '—',
-            'parlimen': '—'
         },
-        'k1': {
-            'ukuran_tanah': txt(k1.keluasan_tapak) if k1 else '—',
-            'tanah_mencukupi': yn(k1.tanah_mencukupi) if k1 else '—',
-            'siling_okay': yn(k1.struktur_baik) if k1 else '—',
-            'siling_nota': txt(k1.struktur_nota) if k1 else '—',
-            'tahun_dibina': '—'
-        },
-        'k2': {
-            'jumlah_perjawatan': k2.jumlah_perjawatan if k2 else '—',
-            'jumlah_pengisian': k2.jumlah_pengisian if k2 else '—',
-            'jumlah_kekosongan': k2.jumlah_kekosongan if k2 else '—',
-            'ada_kakitangan_pinjaman': yn(k2.ada_kakitangan_pinjaman) if k2 else '—',
-            'nota_kakitangan_pinjaman': '—',
-            'ada_isu_kakitangan': yn(k2.ada_isu_petugas) if k2 else '—',
-            'ada_fasiliti_petugas': '—',
-            'jenis_shift': txt(k2.bilangan_shift) if k2 else '—',
-            'corak_penugasan': txt(k2.corak_penugasan) if k2 else '—',
-            'pengurusan_jadual': txt(k2.pengurusan_jadual) if k2 else '—',
-            'cara_minta_cuti': txt(k2.proses_cuti) if k2 else '—',
-            'isu_penempatan': txt(k2.isu_penjadualan) if k2 else '—',
-            'status_pertukaran_staf': txt(k2.status_pertukaran) if k2 else '—',
-            'waktu_beroperasi': '—'
-        },
-        'k3': {
-            'bekalan_ubat_mencukupi': yn(k4.ubat_mencukupi) if k4 else '—',
-            'ada_hemodialisis': yn(k4.ada_hemodialisis) if k4 else '—',
-            'kualiti_makanan': yn(k3.makanan_memuaskan) if k3 else '—',
-            'siapa_manage': txt(ma.ketua_fasiliti) if ma else '—',
-            'anggaran_pelawat_harian': k3.anggaran_pelawat if k3 else '—',
-            'masa_tunggu': txt(k3.anggaran_masa_tunggu) if k3 else '—',
-            'jenis_perkhidmatan': '—',
-            'jenis_penyakit_kerap': '—',
-            'wad_diasingkan': yn(k3.wad_asing_jantina) if k3 else '—',
-            'ruang_tunggu_selesa': yn(k3.ruang_menunggu_selesa) if k3 else '—',
-            'ruang_tunggu_nota': txt(k3.ruang_menunggu_nota) if k3 else '—',
-            'boleh_selesaikan_kes': yn(k3.boleh_selesai_kes) if k3 else '—',
-            'kekangan_rawatan': txt(k3.boleh_selesai_kes_nota) if k3 else '—'
-        },
-        'k4': {
-            'senarai_peralatan': '—',
-            'aset_tidak_ikut_spec': '—',
-            'disposable_mencukupi': yn(k4.consumables_mencukupi) if k4 else '—',
-            'ada_ambulans': '—',
-            'ambulans_nota': '—',
-            'sistem_pendigitalan': '—',
-            'gajet_ict_baik': yn(k6.peranti_baik) if k6 else '—',
-            'gajet_ict_nota': txt(k6.peranti_baik_nota) if k6 else '—',
-            'umur_komputer': '—'
-        },
-        'k5': {
-            'ruang_kerja_mencukupi': yn(k1.ruang_rawatan_mencukupi) if k1 else '—',
-            'ada_pantry': yn(k1.ada_pantry) if k1 else '—',
-            'ada_kantin': yn(k1.ada_kantin) if k1 else '—',
-            'ada_parking': yn(k1.ada_parking) if k1 else '—',
-            'parking_mencukupi': yn(k1.parking_mencukupi) if k1 else '—',
-            'ada_quarters': yn(k1.ada_kuarters) if k1 else '—',
-            'quarters_mencukupi': yn(k1.kuarters_baik) if k1 else '—',
-            'masalah_aircond': yn(k1.ada_aircond) if k1 else '—',
-            'aircond_nota': txt(k1.aircond_nota) if k1 else '—',
-            'masalah_kipas': yn(k1.ada_kipas) if k1 else '—',
-            'kipas_nota': txt(k1.kipas_nota) if k1 else '—',
-            'ada_bilik_mayat': '—',
-            'keadaan_perabot': '—'
-        },
-        'k6': {
-            'peranti_mencukupi': yn(k6.peranti_mencukupi) if k6 else '—',
-            'internet_pantas': yn(k6.internet_pantas) if k6 else '—',
-            'peranti_baik': yn(k6.peranti_baik) if k6 else '—',
-            'peranti_baik_nota': txt(k6.peranti_baik_nota) if k6 else '—',
-            'perlu_tambah_peranti': yn(k6.perlu_tambah_peranti) if k6 else '—',
-            'perlu_tambah_nota': txt(k6.perlu_tambah_nota) if k6 else '—',
-            'wishlist_fail_url': k6.fail_wishlist.url if k6 and k6.fail_wishlist else '',
-        }
+        # Bahagian 1 - 7: struktur yang SAMA seperti halaman detail Admin & Top Management
+        'bahagian': bina_paparan(fp),
     }
     return JsonResponse(data)
 
@@ -847,111 +772,43 @@ def senarai_fasiliti(request):
 
 @login_required
 def tambah_fasiliti(request):
+    """
+    Tambah fasiliti baharu menggunakan borang Bahagian 1 (Latar Belakang).
+    Selepas disimpan, pengguna terus ke halaman Pilih Modul untuk mengisi Bahagian 2 - 7.
+    """
     if is_top_management_user(request.user):
         messages.error(request, 'Top Management hanya mempunyai akses baca sahaja.')
         return redirect('home:senarai_fasiliti')
     if not request.user.is_superuser and not request.user.is_staff and not is_jkn_user(request.user):
         messages.error(request, 'Anda tidak mempunyai akses untuk menambah profil fasiliti.')
         return redirect('home:senarai_fasiliti')
-        
-    if request.method == 'POST':
-        allowed = get_allowed_steps(request.user)
-        fp = FacilityProfile(submitted_by=request.user)
-        clusters = _build_clusters_new()
-        
-        # Hantar keseluruhan 'request' supaya fail boleh dibaca
-        _save_facility_form(request, clusters, allowed)
-        
-        import datetime as _dt
-        try: fp.tahun = int(request.POST.get('tahun', 0)) or _dt.date.today().year
-        except (ValueError, TypeError): fp.tahun = _dt.date.today().year
-            
-        for step, attr, _ in CLUSTER_ATTR_MAP:
-            if step in allowed:
-                obj = clusters[step]
-                obj.save()
-                setattr(fp, attr, obj)
-        fp.save()
-        nama = clusters[0].nama_fasiliti if clusters.get(0) else ''
-        messages.success(request, f'Profil "{nama}" berjaya ditambah.')
-        return redirect('home:senarai_fasiliti')
-        
-    import datetime as _dt
-    _cy = _dt.date.today().year
-    return render(request, 'home/form_fasiliti.html', {
-        'mode': 'tambah',
-        'facility': None,
-        'current_year': _cy,
-    })
 
+    if request.method == 'POST':
+        ma = MaklumatAsas()
+        _isi_maklumat_asas(ma, request.POST)
+        if not ma.nama_fasiliti:
+            messages.error(request, 'Nama fasiliti wajib diisi.')
+            return redirect('home:tambah_fasiliti')
+        with transaction.atomic():
+            ma.save()
+            fp = FacilityProfile.objects.create(maklumat_asas=ma, submitted_by=request.user)
+        messages.success(request, f'Fasiliti "{ma.nama_fasiliti}" berjaya ditambah. Sila lengkapkan Bahagian 2 hingga 7.')
+        # JKN hanya boleh mengedit fasiliti yang diperuntukkan kepadanya
+        if request.user.is_superuser or request.user.is_staff or \
+                ma.nama_fasiliti in getattr(getattr(request.user, 'profile', None), 'assigned_facility_names', []):
+            return redirect('home:pilih_modul', pk=fp.pk)
+        return redirect('home:senarai_fasiliti')
+
+    return render(request, 'home/form_latar_belakang.html', {'mode': 'tambah', 'fp': None})
 
 @login_required
 def edit_fasiliti(request, pk):
+    """Borang lama telah digantikan: edit fasiliti kini melalui halaman Pilih Modul (7 kluster)."""
     if is_top_management_user(request.user):
         messages.error(request, 'Top Management hanya mempunyai akses baca sahaja.')
         return redirect('home:senarai_fasiliti')
-        
-    fp = get_object_or_404(FacilityProfile, pk=pk)
-    
-    if request.method == 'POST':
-        allowed = get_allowed_steps(request.user)
-        clusters = _build_clusters_from_fp(fp)
-        
-        # Hantar keseluruhan 'request' supaya fail boleh dibaca
-        _save_facility_form(request, clusters, allowed)
-        
-        try: fp.tahun = int(request.POST.get('tahun', 0)) or fp.tahun
-        except (ValueError, TypeError): pass
-            
-        if 0 in allowed:
-            ma = clusters[0]
-            if ma.pk:
-                MaklumatAsas.objects.filter(pk=ma.pk).update(
-                    nama_responden=ma.nama_responden, jawatan_responden=ma.jawatan_responden,
-                    no_telefon_responden=ma.no_telefon_responden, emel_responden=ma.emel_responden,
-                    nama_fasiliti=ma.nama_fasiliti, jenis_fasiliti=ma.jenis_fasiliti,
-                    negeri=ma.negeri, daerah=ma.daerah, alamat=ma.alamat, poskod=ma.poskod,
-                    latitud=ma.latitud, longitud=ma.longitud
-                )
-            else:
-                ma.save()
-                fp.maklumat_asas = ma
-                
-        for step, attr, _ in CLUSTER_ATTR_MAP:
-            if step == 0: continue
-            if step in allowed:
-                obj = clusters[step]
-                obj.save()
-                setattr(fp, attr, obj)
-        fp.save()
-        messages.success(request, f'Profil "{fp.nama_fasiliti}" berjaya dikemaskini.')
-        return redirect('home:senarai_fasiliti')
-
-    # Convert object to JSON for JS pre-fill
-    fdata = {}
-    for step, attr, _ in CLUSTER_ATTR_MAP:
-        obj = getattr(fp, attr, None)
-        if not obj: continue
-        for field in obj._meta.get_fields():
-            if not hasattr(obj, field.name): continue
-            val = getattr(obj, field.name)
-            if val is None: fdata[field.name] = ''
-            elif isinstance(val, bool): fdata[field.name] = '1' if val else '0'
-            elif hasattr(val, 'pk'): continue
-            else: fdata[field.name] = str(val)
-            
-    if fdata.get('jenis_fasiliti'): fdata['jenis_fasiliti'] = _norm_jenis(fdata['jenis_fasiliti'])
-    if fdata.get('negeri'): fdata['negeri'] = _norm_negeri(fdata['negeri'])
-    fdata['tahun'] = str(fp.tahun) if fp.tahun else ''
-    
-    import datetime
-    return render(request, 'home/form_fasiliti.html', {
-        'mode': 'edit',
-        'facility': fp,
-        'facility_json': json.dumps(fdata),
-        'current_year': datetime.date.today().year,
-    })
-
+    get_object_or_404(FacilityProfile, pk=pk)
+    return redirect('home:pilih_modul', pk=pk)
 
 @login_required
 def padam_fasiliti(request, pk):
@@ -1187,81 +1044,13 @@ def _save_facility_form(request, clusters, allowed_steps=None):
 # ─────────────────────────────────────────────────────────────────
 @login_required
 def tambah_fasiliti_ringkas(request):
-    """Borang ringkas: hanya soalan terpilih dari profiling KKM."""
-    if is_top_management_user(request.user):
-        from django.contrib import messages
-        messages.error(request, 'Top Management hanya mempunyai akses baca sahaja.')
-        return redirect('home:bahagian')
-    if request.method == 'POST':
-        return _save_fasiliti_ringkas(request, fp=None)
-    return render(request, 'home/form_fasiliti_ringkas.html', {'mode': 'tambah'})
-
+    """Borang ringkas lama telah digantikan dengan borang Latar Belakang."""
+    return redirect('home:tambah_fasiliti')
 
 @login_required
 def edit_fasiliti_ringkas(request, pk):
-    """Edit borang ringkas untuk FacilityProfile sedia ada."""
-    fp = get_object_or_404(FacilityProfile, pk=pk)
-    if request.method == 'POST':
-        return _save_fasiliti_ringkas(request, fp=fp)
-
-    # Pre-populate context
-    ctx = {'mode': 'edit', 'fp': fp}
-    # Cluster 0
-    if fp.maklumat_asas:
-        ctx.update({
-            'nama_fasiliti': fp.maklumat_asas.nama_fasiliti,
-            'jenis_fasiliti': fp.maklumat_asas.jenis_fasiliti,
-            'negeri': fp.maklumat_asas.negeri,
-            'daerah': fp.maklumat_asas.daerah,
-            'wilayah': fp.maklumat_asas.wilayah,
-            'zon': fp.maklumat_asas.zon,
-            'parlimen': fp.maklumat_asas.parlimen,
-            'alamat': fp.maklumat_asas.alamat,
-            'poskod': fp.maklumat_asas.poskod,
-            'koordinat': '{}, {}'.format(fp.maklumat_asas.latitud, fp.maklumat_asas.longitud)
-                         if fp.maklumat_asas.latitud is not None else '',
-        })
-    # Cluster 1
-    if fp.k_kejuruteraan:
-        ctx.update({
-            'kod_fasiliti': fp.k_kejuruteraan.kod_fasiliti,
-            'parlimen': fp.k_kejuruteraan.parlimen,
-            'tahun_dibina': fp.k_kejuruteraan.tahun_dibina,
-            'jenis_hospital_klinik': fp.k_kejuruteraan.jenis_hospital_klinik,
-            'ukuran_tanah': fp.k_kejuruteraan.ukuran_tanah,
-            'siling_okay': fp.k_kejuruteraan.siling_okay,
-        })
-    # Cluster 3
-    if fp.k_perkhidmatan:
-        ctx.update({
-            'ada_ruang_rehat': fp.k_perkhidmatan.ada_ruang_rehat,
-            'keperluan_oksigen': fp.k_perkhidmatan.keperluan_oksigen,
-            'wad_diasingkan': fp.k_perkhidmatan.wad_diasingkan,
-        })
-    # Cluster 4
-    if fp.k_aset:
-        ctx.update({
-            'aset_perlu_diganti': fp.k_aset.aset_perlu_diganti,
-            'aset_tidak_ikut_spec': fp.k_aset.aset_tidak_ikut_spec,
-        })
-    # Cluster 5
-    if fp.k_fasiliti:
-        ctx.update({
-            'keadaan_perabot': fp.k_fasiliti.keadaan_perabot,
-            'ada_quarters': fp.k_fasiliti.ada_quarters,
-            'quarters_mencukupi': fp.k_fasiliti.quarters_mencukupi,
-            'ada_isu_parking': fp.k_fasiliti.ada_isu_parking,
-            'masalah_aircond': fp.k_fasiliti.masalah_aircond,
-            'ruang_kerja_mencukupi': fp.k_fasiliti.ruang_kerja_mencukupi,
-            'ada_pantry': fp.k_fasiliti.ada_pantry,
-            'ada_kantin': fp.k_fasiliti.ada_kantin,
-            'ada_security': fp.k_fasiliti.ada_security,
-        })
-    # Cluster 6
-    if fp.k_perancangan:
-        ctx['fasiliti_diperlukan'] = fp.k_perancangan.fasiliti_diperlukan
-    return render(request, 'home/form_fasiliti_ringkas.html', ctx)
-
+    """Borang ringkas lama telah digantikan: edit melalui halaman Pilih Modul."""
+    return redirect('home:edit_fasiliti', pk=pk)
 
 def _save_fasiliti_ringkas(request, fp):
     """Internal: save borang ringkas POST data."""
@@ -1767,34 +1556,36 @@ def kemaskini_status_lawatan(request, pk):
 # ══════════════════════════════════════════════════════════════════
 # MODUL 1: LATAR BELAKANG
 # ══════════════════════════════════════════════════════════════════
+def _isi_maklumat_asas(ma, post):
+    """Salin medan Bahagian 1 (Latar Belakang) dari borang ke MaklumatAsas (belum disimpan)."""
+    # 1.1 Maklumat Responden
+    ma.nama_responden = post.get('nama_responden', '').strip()
+    ma.jawatan_responden = post.get('jawatan_responden', '').strip()
+    ma.no_telefon_responden = post.get('no_telefon_responden', '').strip()
+    ma.emel_responden = post.get('emel_responden', '').strip()
+    # 1.2 Maklumat Fasiliti & Lokasi
+    ma.nama_fasiliti = post.get('nama_fasiliti', '').strip()
+    ma.kod_fasiliti = post.get('kod_fasiliti', '').strip()
+    ma.kategori_fasiliti = post.get('kategori_fasiliti', '').strip()
+    ma.jenis_fasiliti = post.get('jenis_fasiliti', '')
+    ma.alamat = post.get('alamat', '').strip()
+    ma.poskod = post.get('poskod', '').strip()
+    ma.daerah = post.get('daerah', '').strip()
+    ma.negeri = post.get('negeri', '')          # wilayah ditetapkan automatik dalam MaklumatAsas.save()
+    ma.ketua_fasiliti = post.get('ketua_fasiliti', '').strip()
+    try: ma.latitud = float(post.get('latitud', ''))
+    except ValueError: pass
+    try: ma.longitud = float(post.get('longitud', ''))
+    except ValueError: pass
+
+
 @login_required
 def edit_latar_belakang(request, pk):
     fp = get_object_or_404(FacilityProfile, pk=pk)
     
     if request.method == 'POST':
         ma = fp.maklumat_asas or MaklumatAsas()
-        
-        # 1.1 Maklumat Responden
-        ma.nama_responden = request.POST.get('nama_responden', '').strip()
-        ma.jawatan_responden = request.POST.get('jawatan_responden', '').strip()
-        ma.no_telefon_responden = request.POST.get('no_telefon_responden', '').strip()
-        ma.emel_responden = request.POST.get('emel_responden', '').strip()
-        
-        # 1.2 Maklumat Fasiliti & Lokasi
-        ma.nama_fasiliti = request.POST.get('nama_fasiliti', '').strip()
-        ma.kod_fasiliti = request.POST.get('kod_fasiliti', '').strip()
-        ma.kategori_fasiliti = request.POST.get('kategori_fasiliti', '').strip()
-        ma.jenis_fasiliti = request.POST.get('jenis_fasiliti', '')
-        ma.alamat = request.POST.get('alamat', '').strip()
-        ma.poskod = request.POST.get('poskod', '').strip()
-        ma.daerah = request.POST.get('daerah', '').strip()
-        ma.negeri = request.POST.get('negeri', '')
-        ma.ketua_fasiliti = request.POST.get('ketua_fasiliti', '').strip()
-        
-        try: ma.latitud = float(request.POST.get('latitud', ''))
-        except ValueError: pass
-        try: ma.longitud = float(request.POST.get('longitud', ''))
-        except ValueError: pass
+        _isi_maklumat_asas(ma, request.POST)
 
         if not ma.nama_fasiliti:
             messages.error(request, 'Nama fasiliti wajib diisi.')
@@ -1848,6 +1639,35 @@ def muat_turun_templat(request, pk):
     sambungan = os.path.splitext(templat.fail_templat.name)[1]
     nama = re.sub(r'[\\/:*?"<>|]+', ' ', f'Templat - {templat}').strip()
     return FileResponse(templat.fail_templat.open('rb'), as_attachment=True, filename=f'{nama}{sambungan}')
+
+
+@login_required
+def fail_profil(request, pk, kluster, medan):
+    """
+    Buka fail yang dimuat naik dalam profil fasiliti (semua peranan yang log masuk, termasuk Top Management).
+    Tanpa parameter: fail dibuka dalam pelayar (PDF/imej). Dengan ?muat_turun=1: fail dimuat turun.
+    """
+    fp = get_object_or_404(FacilityProfile, pk=pk)
+    if not medan_fail_sah(kluster, medan):
+        raise Http404('Medan fail tidak sah')
+    kluster_obj = getattr(fp, kluster, None)
+    f = getattr(kluster_obj, medan, None) if kluster_obj else None
+    if not _fail_wujud(f):
+        return HttpResponse(
+            '<div style="font-family:sans-serif;max-width:520px;margin:60px auto;text-align:center">'
+            '<h2>Fail tidak dijumpai</h2>'
+            '<p>Fail ini tiada lagi dalam storan (mungkin dimuat naik sebelum storan kekal diaktifkan). '
+            'Sila muat naik semula fail tersebut melalui borang modul.</p>'
+            '<p><a href="javascript:history.back()">&larr; Kembali</a></p></div>',
+            status=404,
+        )
+    nama = re.sub(r'[^\w.\- ]+', '_', os.path.basename(f.name))
+    muat_turun = request.GET.get('muat_turun') == '1'
+    if getattr(settings, 'GUNA_R2', False):
+        # Pautan R2 bertandatangan (sah 1 jam) - fail dihantar terus dari R2, bukan melalui Render
+        parameter = {'ResponseContentDisposition': f'attachment; filename="{nama}"'} if muat_turun else None
+        return redirect(f.storage.url(f.name, parameters=parameter))
+    return FileResponse(f.open('rb'), as_attachment=muat_turun, filename=nama)
 
 
 @login_required

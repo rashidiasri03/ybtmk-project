@@ -88,6 +88,7 @@ class MaklumatAsas(models.Model):
 class KlusterInfrastruktur(models.Model):
     # 2.1 Bangunan & Ruang Tapak
     keluasan_tapak = models.CharField(max_length=100, blank=True)
+    tahun_dibina = models.IntegerField(null=True, blank=True)
     tanah_mencukupi = models.BooleanField(null=True, blank=True)
     struktur_baik = models.BooleanField(null=True, blank=True)
     struktur_nota = models.TextField(blank=True)
@@ -179,16 +180,17 @@ class KlusterSumberManusia(models.Model):
     fail_kakitangan = models.FileField(upload_to='sumber_manusia_files/', null=True, blank=True)
     
     ada_kakitangan_pinjaman = models.BooleanField(null=True, blank=True)
+    nota_kakitangan_pinjaman = models.TextField(blank=True)
     ada_isu_petugas = models.BooleanField(null=True, blank=True)
     isu_petugas_nota = models.TextField(blank=True)
     status_pertukaran = models.CharField(max_length=255, blank=True)
 
     # 4.2 Penjadualan & Syif
-    bilangan_shift = models.CharField(max_length=255, blank=True)
-    corak_penugasan = models.CharField(max_length=255, blank=True)
-    pengurusan_jadual = models.CharField(max_length=255, blank=True)
-    proses_cuti = models.CharField(max_length=255, blank=True)
-    isu_penjadualan = models.CharField(max_length=255, blank=True)
+    bilangan_shift = models.TextField(blank=True)  # pilihan berganda (dipisah '|||')
+    corak_penugasan = models.TextField(blank=True)  # pilihan berganda (dipisah '|||')
+    pengurusan_jadual = models.TextField(blank=True)  # pilihan berganda (dipisah '|||')
+    proses_cuti = models.TextField(blank=True)  # pilihan berganda (dipisah '|||')
+    isu_penjadualan = models.TextField(blank=True)  # pilihan berganda (dipisah '|||')
 
     fail_wishlist = models.FileField(upload_to='wishlist_files/', null=True, blank=True)
 

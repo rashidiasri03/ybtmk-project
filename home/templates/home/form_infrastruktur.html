@@ -77,14 +77,19 @@
             <input type="text" name="keluasan_tapak" class="f-input" value="{{ fp.k_infrastruktur.keluasan_tapak|default:'' }}">
         </div>
         <div class="q-card">
-            <label class="block text-xs font-bold text-slate-500 mb-2">ii. Adakah keluasan mencukupi untuk menambah fasiliti?</label>
+            <label class="block text-xs font-bold text-slate-500 mb-1.5">ii. Tahun Fasiliti Dibina</label>
+            <input type="number" name="tahun_dibina" class="f-input" min="1800" max="2100" step="1" placeholder="Cth: 1998"
+                   value="{{ fp.k_infrastruktur.tahun_dibina|default_if_none:'' }}">
+        </div>
+        <div class="q-card">
+            <label class="block text-xs font-bold text-slate-500 mb-2">iii. Adakah keluasan mencukupi untuk menambah fasiliti?</label>
             <div class="flex gap-2">
                 <div class="pill-item"><input type="radio" name="tanah_mencukupi" id="tm_y" value="1" {% if fp.k_infrastruktur.tanah_mencukupi == True %}checked{% endif %}><label for="tm_y" class="ya"><i class="fas fa-check"></i> Ya</label></div>
                 <div class="pill-item"><input type="radio" name="tanah_mencukupi" id="tm_t" value="0" {% if fp.k_infrastruktur.tanah_mencukupi == False %}checked{% endif %}><label for="tm_t" class="tidak"><i class="fas fa-times"></i> Tidak</label></div>
             </div>
         </div>
         <div class="q-card">
-            <label class="block text-xs font-bold text-slate-500 mb-2">iii. Adakah struktur bangunan (termasuk dinding, siling, lantai, atap) masih dalam keadaan baik?</label>
+            <label class="block text-xs font-bold text-slate-500 mb-2">iv. Adakah struktur bangunan (termasuk dinding, siling, lantai, atap) masih dalam keadaan baik?</label>
             <div class="flex gap-2 mb-2">
                 <div class="pill-item"><input type="radio" name="struktur_baik" id="sb_y" value="1" onchange="toggleNote('sb_nota', false)" {% if fp.k_infrastruktur.struktur_baik == True %}checked{% endif %}><label for="sb_y" class="ya"><i class="fas fa-check"></i> Ya</label></div>
                 <div class="pill-item"><input type="radio" name="struktur_baik" id="sb_t" value="0" onchange="toggleNote('sb_nota', true)" {% if fp.k_infrastruktur.struktur_baik == False %}checked{% endif %}><label for="sb_t" class="tidak"><i class="fas fa-times"></i> Tidak (Nyatakan)</label></div>
@@ -94,7 +99,7 @@
             </div>
         </div>
         <div class="q-card">
-            <label class="block text-xs font-bold text-slate-500 mb-2">iv. Sekiranya fasiliti ini mempunyai lif, adakah lif berfungsi dengan baik?</label>
+            <label class="block text-xs font-bold text-slate-500 mb-2">v. Sekiranya fasiliti ini mempunyai lif, adakah lif berfungsi dengan baik?</label>
             <div class="flex gap-2 mb-2">
                 <div class="pill-item"><input type="radio" name="lif_berfungsi" id="lif_y" value="1" onchange="toggleNote('lif_nota', false)" {% if fp.k_infrastruktur.lif_berfungsi == True %}checked{% endif %}><label for="lif_y" class="ya"><i class="fas fa-check"></i> Ya</label></div>
                 <div class="pill-item"><input type="radio" name="lif_berfungsi" id="lif_t" value="0" onchange="toggleNote('lif_nota', true)" {% if fp.k_infrastruktur.lif_berfungsi == False %}checked{% endif %}><label for="lif_t" class="tidak"><i class="fas fa-times"></i> Tidak (Nyatakan)</label></div>
@@ -104,7 +109,7 @@
             </div>
         </div>
         <div class="q-card col-span-2">
-            <label class="block text-xs font-bold text-slate-500 mb-2">v. Adakah fasiliti ini mempunyai Uninterruptible Power Supply (UPS)?</label>
+            <label class="block text-xs font-bold text-slate-500 mb-2">vi. Adakah fasiliti ini mempunyai Uninterruptible Power Supply (UPS)?</label>
             <div class="flex gap-2">
                 <div class="pill-item"><input type="radio" name="ada_ups" id="ups_y" value="1" {% if fp.k_infrastruktur.ada_ups == True %}checked{% endif %}><label for="ups_y" class="ya"><i class="fas fa-check"></i> Ya</label></div>
                 <div class="pill-item"><input type="radio" name="ada_ups" id="ups_t" value="0" {% if fp.k_infrastruktur.ada_ups == False %}checked{% endif %}><label for="ups_t" class="tidak"><i class="fas fa-times"></i> Tidak</label></div>

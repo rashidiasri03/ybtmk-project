@@ -33,6 +33,7 @@ _NOMBOR_MAKS = 2147483647
 MEDAN_INFRASTRUKTUR = [
     # 2.1 Bangunan & Ruang Tapak
     ('keluasan_tapak', TEKS),
+    ('tahun_dibina', NOMBOR),
     ('tanah_mencukupi', YA_TIDAK),
     ('struktur_baik', YA_TIDAK),
     ('struktur_nota', TEKS),
@@ -106,6 +107,7 @@ MEDAN_SUMBER_MANUSIA = [
     ('json_kakitangan', JADUAL),
     ('fail_kakitangan', FAIL),
     ('ada_kakitangan_pinjaman', YA_TIDAK),
+    ('nota_kakitangan_pinjaman', TEKS),
     ('ada_isu_petugas', YA_TIDAK),
     ('isu_petugas_nota', TEKS),
     ('status_pertukaran', TEKS),
