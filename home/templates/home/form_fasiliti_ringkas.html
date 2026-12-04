@@ -194,7 +194,7 @@
         <div class="grid grid-cols-2 gap-3">
             <div class="q-card">
                 <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1.5">Negeri <span class="text-red-400 normal-case">*</span></label>
-                <select name="negeri" class="f-input bg-white" required>
+                <select name="negeri" class="f-input bg-white" required onchange="paparWilayah(this.value)">
                     <option value="">-- Pilih --</option>
                     <option value="johor"           {% if negeri == 'johor' %}selected{% endif %}>Johor</option>
                     <option value="kedah"           {% if negeri == 'kedah' %}selected{% endif %}>Kedah</option>
@@ -224,16 +224,9 @@
         <div class="grid grid-cols-2 gap-3">
             <div class="q-card">
                 <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1.5">Wilayah</label>
-                <select name="wilayah" class="f-input bg-white">
-                    <option value="">-- Pilih --</option>
-                    <option value="utara"   {% if wilayah == 'utara' %}selected{% endif %}>Utara</option>
-                    <option value="tengah"  {% if wilayah == 'tengah' %}selected{% endif %}>Tengah</option>
-                    <option value="selatan" {% if wilayah == 'selatan' %}selected{% endif %}>Selatan</option>
-                    <option value="timur"   {% if wilayah == 'timur' %}selected{% endif %}>Timur</option>
-                    <option value="sabah"   {% if wilayah == 'sabah' %}selected{% endif %}>Sabah</option>
-                    <option value="sarawak" {% if wilayah == 'sarawak' %}selected{% endif %}>Sarawak</option>
-                    <option value="labuan"  {% if wilayah == 'labuan' %}selected{% endif %}>W.P. Labuan</option>
-                </select>
+                {# Wilayah ditentukan automatik daripada Negeri (MaklumatAsas.NEGERI_KE_WILAYAH) #}
+                <div id="wilayah_auto" class="f-input bg-slate-50 text-slate-600">{{ fp.maklumat_asas.get_wilayah_display|default:'— (ikut Negeri)' }}</div>
+                <p class="text-[10px] text-slate-400 mt-1">Ditentukan automatik berdasarkan Negeri.</p>
             </div>
             <div class="q-card">
                 <label class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1.5">Zon</label>
@@ -530,6 +523,18 @@
 </main>
 
 <script>
+    // Paparan Wilayah ikut Negeri (nilai sebenar ditetapkan oleh server semasa simpan)
+    const NEGERI_KE_WILAYAH = {
+        perlis: 'Utara', kedah: 'Utara', pulau_pinang: 'Utara', perak: 'Utara',
+        selangor: 'Tengah', wp_kl: 'Tengah', wp_putrajaya: 'Tengah',
+        negeri_sembilan: 'Selatan', melaka: 'Selatan', johor: 'Selatan',
+        kelantan: 'Timur', terengganu: 'Timur', pahang: 'Timur',
+        sabah: 'Sabah', sarawak: 'Sarawak', wp_labuan: 'W.P. Labuan'
+    };
+    function paparWilayah(negeri) {
+        const el = document.getElementById('wilayah_auto');
+        if (el) el.textContent = NEGERI_KE_WILAYAH[negeri] || '— (ikut Negeri)';
+    }
 /* Quarters sub toggle */
 document.querySelectorAll('input[name="ada_quarters"]').forEach(r => {
     r.addEventListener('change', () => {

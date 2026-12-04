@@ -331,6 +331,7 @@ class Command(BaseCommand):
 
             if not obj.negeri and data['negeri']:
                 obj.negeri = data['negeri']
+                obj.wilayah = MaklumatAsas.wilayah_untuk(obj.negeri)  # wilayah sentiasa ikut negeri
                 changed = True
             if not obj.daerah and data['daerah']:
                 obj.daerah = data['daerah']
@@ -355,7 +356,7 @@ class Command(BaseCommand):
                 skipped += 1
 
         if not dry_run and bulk_updates:
-            fields = ['negeri', 'daerah', 'alamat', 'poskod', 'latitud', 'longitud', 'updated_at']
+            fields = ['negeri', 'wilayah', 'daerah', 'alamat', 'poskod', 'latitud', 'longitud', 'updated_at']
             with transaction.atomic():
                 # Process in batches of 500
                 batch_size = 500

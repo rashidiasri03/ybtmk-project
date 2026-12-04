@@ -57,6 +57,27 @@ class MaklumatAsas(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    # Wilayah ditentukan AUTOMATIK daripada Negeri (tidak dipilih secara manual)
+    NEGERI_KE_WILAYAH = {
+        'perlis': 'utara', 'kedah': 'utara', 'pulau_pinang': 'utara', 'perak': 'utara',
+        'selangor': 'tengah', 'wp_kl': 'tengah', 'wp_putrajaya': 'tengah',
+        'negeri_sembilan': 'selatan', 'melaka': 'selatan', 'johor': 'selatan',
+        'kelantan': 'timur', 'terengganu': 'timur', 'pahang': 'timur',
+        'sabah': 'sabah', 'sarawak': 'sarawak', 'wp_labuan': 'labuan',
+    }
+
+    @classmethod
+    def wilayah_untuk(cls, negeri):
+        """Kod wilayah bagi sesuatu kod negeri ('' jika negeri kosong / tidak dikenali)."""
+        return cls.NEGERI_KE_WILAYAH.get(negeri or '', '')
+
+    def save(self, *args, **kwargs):
+        self.wilayah = self.wilayah_untuk(self.negeri)
+        update_fields = kwargs.get('update_fields')
+        if update_fields is not None and 'negeri' in update_fields and 'wilayah' not in update_fields:
+            kwargs['update_fields'] = list(update_fields) + ['wilayah']
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return f"{self.nama_fasiliti} ({self.get_jenis_fasiliti_display()})"
 

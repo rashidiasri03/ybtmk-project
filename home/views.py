@@ -1286,7 +1286,7 @@ def _save_fasiliti_ringkas(request, fp):
     ma.jenis_fasiliti = post.get('jenis_fasiliti', '')
     ma.negeri         = post.get('negeri', '')
     ma.daerah         = post.get('daerah', '').strip()
-    ma.wilayah        = post.get('wilayah', '')
+    # ma.wilayah ditetapkan automatik daripada negeri dalam MaklumatAsas.save()
     ma.zon            = post.get('zon', '').strip()
     ma.parlimen       = post.get('parlimen', '').strip()
     ma.alamat         = post.get('alamat', '').strip()

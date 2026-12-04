@@ -134,7 +134,7 @@
                     {% endif %}
                     {% if fp.maklumat_asas.wilayah or fp.maklumat_asas.zon or fp.maklumat_asas.parlimen %}
                     <p class="text-slate-500 text-xs mt-1">
-                        {% if fp.maklumat_asas.wilayah %}<span class="text-slate-400 font-semibold">Wilayah</span> {{ fp.maklumat_asas.wilayah|capfirst }}{% endif %}
+                        {% if fp.maklumat_asas.wilayah %}<span class="text-slate-400 font-semibold">Wilayah</span> {{ fp.maklumat_asas.get_wilayah_display }}{% endif %}
                         {% if fp.maklumat_asas.zon %} • <span class="text-slate-400 font-semibold">Zon</span> {{ fp.maklumat_asas.zon }}{% endif %}
                         {% if fp.maklumat_asas.parlimen %} • <span class="text-slate-400 font-semibold">Parlimen</span> {{ fp.maklumat_asas.parlimen }}{% endif %}
                     </p>
