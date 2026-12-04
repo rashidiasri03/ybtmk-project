@@ -1,0 +1,16 @@
+{% comment %}
+    Senarai pautan menu utama (gaya gelap). Data dari home/menu_utama.py melalui
+    context processor 'menu_utama'. Digunakan oleh _sidebar.html dan _laci_menu.html.
+{% endcomment %}
+{% for k in menu_utama %}
+    {% if not forloop.first %}<div class="border-t border-white border-opacity-10 my-2"></div>{% endif %}
+    <p class="px-4 text-xs font-semibold text-blue-400 uppercase tracking-wider mb-1 mt-2">{{ k.tajuk }}</p>
+    {% for i in k.item %}
+    <a href="{{ i.url }}"
+       class="flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors
+       {% if i.aktif %}bg-white bg-opacity-10 text-white{% else %}text-blue-300 hover:bg-white hover:bg-opacity-10 hover:text-white{% endif %}"
+       {% if i.aktif %}aria-current="page"{% endif %}>
+        <i class="fas {{ i.ikon }} w-4 text-center"></i> {{ i.label }}
+    </a>
+    {% endfor %}
+{% endfor %}

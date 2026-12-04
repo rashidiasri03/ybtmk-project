@@ -26,6 +26,7 @@ import os
 import re
 import traceback
 from .paparan_profil import bina_paparan, medan_fail_sah
+from .menu_utama import peranan_pengguna
 from .medan_profiling import (
     MEDAN_INFRASTRUKTUR, MEDAN_ASET_PERUBATAN, MEDAN_SUMBER_MANUSIA,
     MEDAN_PERKHIDMATAN, MEDAN_KEWANGAN, MEDAN_DIGITAL,
@@ -1641,6 +1642,152 @@ def muat_turun_templat(request, pk):
     return FileResponse(templat.fail_templat.open('rb'), as_attachment=True, filename=f'{nama}{sambungan}')
 
 
+# Di mana setiap jenis templat dipaparkan sebagai butang "Muat Turun Templat"
+KEGUNAAN_TEMPLAT = {
+    'Aset Alih': 'Bahagian 2 · Infrastruktur — 2.4 (i)',
+    'Aset Tak Alih': 'Bahagian 2 · Infrastruktur — 2.4 (ii)',
+    'Pekerja Keselamatan': 'Bahagian 2 · Infrastruktur — 2.6 (iii)',
+    'Peralatan Perubatan': 'Bahagian 3 · Aset Perubatan — 3.1 (i)',
+    'Aset Tidak Spec': 'Bahagian 3 · Aset Perubatan — 3.1 (ii)',
+    'Kakitangan': 'Bahagian 4 · Sumber Manusia — 4.1 (iv)',
+    'Program': 'Bahagian 5 · Perkhidmatan — 5.1 (iii)',
+    'Penyakit': 'Bahagian 5 · Perkhidmatan — 5.1 (iv)',
+    'Fasiliti Terdekat': 'Bahagian 5 · Perkhidmatan — 5.2 (viii)',
+    'Peranti Digital': 'Bahagian 7 · Sistem Digital — 7.1 (v)',
+}
+SAMBUNGAN_TEMPLAT = ('.xlsx', '.xls', '.csv', '.pdf', '.docx', '.doc')
+SAIZ_MAKS_TEMPLAT = 10 * 1024 * 1024  # 10 MB
+
+
+def _semak_fail_templat(fail):
+    """Mesej ralat jika fail templat tidak sah, atau None jika sah."""
+    if not fail:
+        return 'Sila pilih fail templat untuk dimuat naik.'
+    sambungan = os.path.splitext(fail.name)[1].lower()
+    if sambungan not in SAMBUNGAN_TEMPLAT:
+        return (f'Jenis fail "{sambungan or "tiada sambungan"}" tidak dibenarkan. '
+                'Hanya Excel (.xlsx, .xls), CSV, PDF atau Word (.docx, .doc).')
+    if fail.size > SAIZ_MAKS_TEMPLAT:
+        return 'Saiz fail melebihi had 10 MB.'
+    return None
+
+
+def _fail_lama_templat(templat):
+    """Fail lama yang boleh dipadam dari storan: hanya jika tiada rekod templat lain yang berkongsi fail yang sama."""
+    nama = templat.fail_templat.name if templat.pk and templat.fail_templat else ''
+    if not nama or TemplatDokumen.objects.filter(fail_templat=nama).exclude(pk=templat.pk).exists():
+        return []
+    return [(templat.fail_templat.storage, nama)]
+
+
+@login_required
+def urus_templat(request):
+    """
+    Halaman Urus Templat (Admin & Superadmin sahaja): muat naik, ganti, muat turun dan padam
+    templat yang dipaparkan sebagai butang "Muat Turun Templat" dalam borang modul.
+    Borang sentiasa mengambil rekod TERKINI bagi setiap jenis (lihat _cari_templat), jadi
+    "Ganti" mengemas kini rekod terkini itu dan fail lamanya dipadam dari storan.
+    """
+    peranan = peranan_pengguna(request.user)
+    if peranan not in ('superuser', 'admin'):
+        if peranan == 'tm':
+            return redirect('home:peta_tm')
+        messages.error(request, 'Akses ditolak. Halaman Urus Templat untuk Admin dan Superadmin sahaja.')
+        return redirect('home:bahagian')
+
+    if request.method == 'POST':
+        tindakan = request.POST.get('tindakan')
+
+        pk = request.POST.get('pk') or ''
+        if pk and not (pk.isascii() and pk.isdigit()):
+            messages.error(request, 'Rekod templat tidak sah.')
+            return redirect('home:urus_templat')
+
+        if tindakan == 'padam':
+            templat = get_object_or_404(TemplatDokumen, pk=pk or 0)
+            label = str(templat)
+            fail_lama = _fail_lama_templat(templat)
+            templat.delete()
+            padam_fail_lama(fail_lama)
+            messages.success(request, f'Templat "{label}" telah dipadam.')
+            return redirect('home:urus_templat')
+
+        if tindakan == 'muat_naik':
+            fail = request.FILES.get('fail_templat')
+            nama_custom = (request.POST.get('nama_custom') or '').strip()[:100]
+            if pk:
+                # Ganti fail bagi rekod yang dipilih
+                templat = get_object_or_404(TemplatDokumen, pk=pk)
+            else:
+                tajuk = request.POST.get('tajuk', '')
+                if tajuk not in dict(TemplatDokumen.TAJUK_PILIHAN):
+                    messages.error(request, 'Jenis templat tidak sah.')
+                    return redirect('home:urus_templat')
+                if tajuk == 'Lain-lain':
+                    if not nama_custom:
+                        messages.error(request, 'Sila isi nama templat untuk jenis Lain-lain.')
+                        return redirect('home:urus_templat')
+                    templat = TemplatDokumen(tajuk=tajuk)
+                else:
+                    # Jenis tetap: satu templat aktif sahaja - kemas kini rekod terkini jika ada
+                    templat = (TemplatDokumen.objects.filter(tajuk=tajuk)
+                               .order_by('-dikemaskini_pada', '-pk').first()) or TemplatDokumen(tajuk=tajuk)
+
+            ralat = _semak_fail_templat(fail)
+            if ralat:
+                messages.error(request, ralat)
+                return redirect('home:urus_templat')
+
+            fail_lama = _fail_lama_templat(templat)
+            if templat.tajuk == 'Lain-lain' and nama_custom:
+                templat.nama_custom = nama_custom
+            templat.fail_templat = fail
+            templat.dimuatnaik_oleh = request.user
+            try:
+                templat.save()
+            except Exception as e:
+                traceback.print_exc()
+                messages.error(request, f'Gagal memuat naik templat ({type(e).__name__}). Sila cuba lagi.')
+                return redirect('home:urus_templat')
+            padam_fail_lama(fail_lama)
+            messages.success(request, f'Templat "{templat}" berjaya dimuat naik.')
+            return redirect('home:urus_templat')
+
+        messages.error(request, 'Tindakan tidak sah.')
+        return redirect('home:urus_templat')
+
+    def butiran(t):
+        return {
+            'templat': t,
+            'ada_fail': _fail_wujud(t.fail_templat),
+            'nama_fail': os.path.basename(t.fail_templat.name) if t.fail_templat else '',
+        }
+
+    # Susunan sama seperti _cari_templat: rekod terkini dahulu
+    semua = list(TemplatDokumen.objects.select_related('dimuatnaik_oleh').order_by('-dikemaskini_pada', '-pk'))
+    baris_tetap, pendua = [], []
+    for kod, label in TemplatDokumen.TAJUK_PILIHAN:
+        if kod == 'Lain-lain':
+            continue
+        rekod = [t for t in semua if t.tajuk == kod]
+        baris = butiran(rekod[0]) if rekod else {'templat': None, 'ada_fail': False, 'nama_fail': ''}
+        baris.update({'kod': kod, 'label': label, 'kegunaan': KEGUNAAN_TEMPLAT.get(kod, '')})
+        baris_tetap.append(baris)
+        pendua.extend(butiran(t) for t in rekod[1:])
+    lain_lain = [butiran(t) for t in semua if t.tajuk == 'Lain-lain']
+
+    return render(request, 'home/urus_templat.html', {
+        'baris_tetap': baris_tetap,
+        'lain_lain': lain_lain,
+        'pendua': pendua,
+        'jumlah_sedia': sum(1 for b in baris_tetap if b['ada_fail']),
+        'jumlah_jenis': len(baris_tetap),
+        'sambungan_dibenarkan': ','.join(SAMBUNGAN_TEMPLAT),
+        'saiz_maks_mb': SAIZ_MAKS_TEMPLAT // (1024 * 1024),
+        'guna_r2': getattr(settings, 'GUNA_R2', False),
+    })
+
+
 @login_required
 def fail_profil(request, pk, kluster, medan):
     """
@@ -1714,7 +1861,7 @@ def semak_storan(request):
         langkah('Padam fail ujian', lambda: default_storage.delete(nama))
 
     hilang = [str(t) for t in TemplatDokumen.objects.all() if not _fail_wujud(t.fail_templat)]
-    keputusan.append((not hilang, 'Templat yang failnya hilang (perlu dimuat naik semula di /admin/)',
+    keputusan.append((not hilang, 'Templat yang failnya hilang (muat naik semula di halaman Urus Templat)',
                       ', '.join(hilang) if hilang else 'Tiada - semua templat ada'))
 
     baris = ''.join(

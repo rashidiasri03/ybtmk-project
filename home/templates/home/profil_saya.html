@@ -15,6 +15,7 @@
     <!-- TOP NAV -->
     <nav class="bg-gradient-to-r from-slate-900 to-blue-950 text-white px-6 md:px-8 py-0 flex items-center justify-between shadow-lg h-[70px]">
         <div class="flex items-center gap-3 md:gap-4">
+            {% include 'home/_butang_menu.html' with gelap=True %}
             <img src="{% static 'home/images/jata negara.png' %}" alt="Logo" class="h-10 w-10 md:h-12 md:w-12 rounded-xl object-cover ring-2 ring-white ring-opacity-20">
             <div>
                 <p class="text-blue-300 text-[10px] font-semibold tracking-widest uppercase leading-none mb-1">KKM · YBTMK</p>
@@ -253,5 +254,6 @@ function toggleMobileNav() {
     }
 
 </script>
+{% include 'home/_laci_menu.html' %}
 </body>
 </html>

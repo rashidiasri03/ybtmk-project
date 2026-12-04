@@ -39,12 +39,14 @@
 <nav class="bg-white border-b border-slate-100 shadow-sm sticky top-0 z-40">
     <div class="px-8 py-3 flex items-center justify-between">
         <div class="flex items-center gap-3">
+            {% include 'home/_butang_menu.html' %}
             <div class="w-8 h-8 rounded-xl bg-amber-50 border border-amber-100 flex items-center justify-center shrink-0 overflow-hidden"><img src="{% static 'home/images/jata negara.png' %}" alt="KKM" class="w-6 h-6 object-contain"></div>
             <div><p class="text-[9px] font-bold tracking-widest text-amber-600 uppercase leading-none">KKM</p><p class="text-sm font-extrabold text-slate-800 leading-none">Kewangan & Perancangan</p></div>
         </div>
         <a href="{% url 'home:pilih_modul' fp.pk %}" class="flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50 transition"><i class="fas fa-arrow-left text-xs"></i> Kembali</a>
     </div>
 </nav>
+{% include 'home/_laluan.html' with modul='Bahagian 6: Kewangan &amp; Perancangan' %}
 
 <div class="bg-gradient-to-r from-amber-600 via-amber-500 to-yellow-500 relative overflow-hidden">
     <div class="absolute inset-0 opacity-10" style="background-image:radial-gradient(circle,#fff 1px,transparent 1px);background-size:24px 24px;"></div>
@@ -160,5 +162,6 @@
                        placeholders: ['Infrastruktur/Peralatan', 'Justifikasi'] });
     });
 </script>
+{% include 'home/_laci_menu.html' %}
 </body>
 </html>

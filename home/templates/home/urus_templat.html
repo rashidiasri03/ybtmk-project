@@ -1,0 +1,306 @@
+{% load static tz %}
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1.0">
+    <title>Urus Templat | YBTMK</title>
+    <link rel="icon" type="image/png" href="{% static 'home/images/jata negara.png' %}">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>body{font-family:'Inter',sans-serif;}</style>
+</head>
+<body class="bg-slate-50 min-h-screen antialiased">
+<div class="flex min-h-screen">
+
+    {% include 'home/_sidebar.html' with active_page='urus_templat' %}
+
+    <div class="ml-64 flex-1 flex flex-col min-w-0">
+
+        <!-- Bar atas -->
+        <header class="bg-white border-b border-slate-100 px-8 py-4 flex items-center justify-between sticky top-0 z-10 shadow-sm">
+            <div>
+                <h1 class="text-xl font-bold text-slate-800">Urus Templat</h1>
+                <p class="text-slate-400 text-xs mt-0.5">Templat yang dimuat turun oleh pengguna melalui butang "Muat Turun Templat" dalam borang modul</p>
+            </div>
+            <div class="flex items-center gap-1.5 pl-1.5 pr-1.5 py-1.5 rounded-2xl border border-slate-200 bg-slate-50 shadow-sm">
+                <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-purple-600 to-blue-600 flex items-center justify-center text-white font-bold text-sm shrink-0">
+                    {{ request.user.username|first|upper }}
+                </div>
+                <div class="pl-1 pr-2 hidden sm:block">
+                    <p class="text-xs font-semibold text-slate-700 leading-tight max-w-[140px] truncate">{{ request.user.get_full_name|default:request.user.username }}</p>
+                    <p class="text-[11px] text-purple-500 font-semibold leading-tight">{{ label_peranan }}</p>
+                </div>
+                <div class="w-px h-6 bg-slate-200 mx-0.5 hidden sm:block"></div>
+                <form method="post" action="{% url 'logout' %}">
+                    {% csrf_token %}
+                    <button type="button" title="Log Keluar" onclick="showLogoutModal(this.closest('form'))" class="w-8 h-8 flex items-center justify-center rounded-xl text-slate-400 hover:text-red-500 hover:bg-red-50 transition">
+                        <i class="fas fa-sign-out-alt text-sm"></i>
+                    </button>
+                </form>
+            </div>
+        </header>
+
+        <main class="flex-1 px-8 py-8 space-y-8">
+
+            {% for msg in messages %}
+            <div class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium
+                {% if msg.tags == 'success' %}bg-green-50 border border-green-200 text-green-700{% else %}bg-red-50 border border-red-200 text-red-700{% endif %}">
+                <i class="fas {% if msg.tags == 'success' %}fa-check-circle text-green-400{% else %}fa-exclamation-circle text-red-400{% endif %}"></i>
+                {{ msg }}
+            </div>
+            {% endfor %}
+
+            <!-- Ringkasan -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="bg-white rounded-2xl border border-slate-100 shadow-sm p-5 flex items-center gap-4">
+                    <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><i class="fas fa-file-circle-check"></i></div>
+                    <div>
+                        <p class="text-2xl font-extrabold text-slate-800 leading-none">{{ jumlah_sedia }} / {{ jumlah_jenis }}</p>
+                        <p class="text-xs text-slate-500 mt-1">Jenis templat sedia dimuat turun</p>
+                    </div>
+                </div>
+                <div class="bg-white rounded-2xl border border-slate-100 shadow-sm p-5 flex items-center gap-4">
+                    <div class="w-11 h-11 rounded-xl {% if guna_r2 %}bg-blue-50 text-blue-600{% else %}bg-amber-50 text-amber-600{% endif %} flex items-center justify-center"><i class="fas fa-cloud"></i></div>
+                    <div>
+                        <p class="text-sm font-bold text-slate-800 leading-tight">{% if guna_r2 %}Storan kekal (Cloudflare R2){% else %}Storan sementara{% endif %}</p>
+                        <p class="text-xs text-slate-500 mt-1">{% if guna_r2 %}Fail kekal walaupun sistem dideploy semula{% else %}Fail akan hilang bila sistem dideploy semula{% endif %}</p>
+                    </div>
+                </div>
+                <div class="bg-white rounded-2xl border border-slate-100 shadow-sm p-5 flex items-center gap-4">
+                    <div class="w-11 h-11 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center"><i class="fas fa-circle-info"></i></div>
+                    <div>
+                        <p class="text-sm font-bold text-slate-800 leading-tight">Excel, CSV, PDF, Word</p>
+                        <p class="text-xs text-slate-500 mt-1">Saiz maksimum {{ saiz_maks_mb }} MB setiap fail</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Templat borang (satu bagi setiap jenis) -->
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+                <div class="px-6 py-4 border-b border-slate-100">
+                    <h2 class="font-bold text-slate-800">Templat Borang Profiling</h2>
+                    <p class="text-xs text-slate-400 mt-0.5">Satu templat aktif bagi setiap jenis. "Ganti" akan menggantikan fail sedia ada; fail lama dipadam dari storan.</p>
+                </div>
+                <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead>
+                        <tr class="bg-slate-50 border-b border-slate-100 text-left">
+                            <th class="px-6 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Jenis Templat</th>
+                            <th class="px-6 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Dipaparkan Di</th>
+                            <th class="px-6 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Status &amp; Fail</th>
+                            <th class="px-6 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Dikemas Kini</th>
+                            <th class="px-6 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider text-right">Tindakan</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-50">
+                    {% for b in baris_tetap %}
+                        <tr class="hover:bg-slate-50/60 align-top" data-jenis="{{ b.kod }}">
+                            <td class="px-6 py-4 font-semibold text-slate-800">{{ b.label }}</td>
+                            <td class="px-6 py-4 text-xs text-slate-500">
+                                {% if b.kegunaan %}{{ b.kegunaan }}{% else %}<span class="italic text-slate-400">Belum digunakan dalam mana-mana borang</span>{% endif %}
+                            </td>
+                            <td class="px-6 py-4">
+                                {% if b.ada_fail %}
+                                    <span class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-2 py-0.5"><i class="fas fa-check"></i> Sedia</span>
+                                    <p class="text-xs text-slate-500 mt-1 break-all">{{ b.nama_fail }}</p>
+                                {% elif b.templat %}
+                                    <span class="inline-flex items-center gap-1 text-[11px] font-bold text-red-700 bg-red-50 border border-red-200 rounded-full px-2 py-0.5"><i class="fas fa-triangle-exclamation"></i> Fail hilang</span>
+                                    <p class="text-xs text-slate-500 mt-1">Rekod ada tetapi fail tiada dalam storan. Sila muat naik semula.</p>
+                                {% else %}
+                                    <span class="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 bg-slate-100 border border-slate-200 rounded-full px-2 py-0.5"><i class="fas fa-minus"></i> Belum dimuat naik</span>
+                                {% endif %}
+                            </td>
+                            <td class="px-6 py-4 text-xs text-slate-500 whitespace-nowrap">
+                                {% if b.templat %}
+                                    {{ b.templat.dikemaskini_pada|timezone:"Asia/Kuala_Lumpur"|date:"d/m/Y, g:i A" }}
+                                    <p class="text-slate-400">oleh {{ b.templat.dimuatnaik_oleh.username|default:"-" }}</p>
+                                {% else %}-{% endif %}
+                            </td>
+                            <td class="px-6 py-4 w-px whitespace-nowrap">
+                                <div class="flex items-center justify-end gap-2">
+                                    {% if b.ada_fail %}
+                                    <a href="{% url 'home:muat_turun_templat' b.templat.pk %}" title="Muat turun"
+                                       class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"><i class="fas fa-download"></i> Muat Turun</a>
+                                    {% endif %}
+                                    <form method="post" enctype="multipart/form-data" class="borang-muat-naik">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="tindakan" value="muat_naik">
+                                        <input type="hidden" name="tajuk" value="{{ b.kod }}">
+                                        {% if b.templat %}<input type="hidden" name="pk" value="{{ b.templat.pk }}">{% endif %}
+                                        <label class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer text-white {% if b.ada_fail %}bg-amber-500 hover:bg-amber-600{% else %}bg-blue-700 hover:bg-blue-800{% endif %}">
+                                            <i class="fas {% if b.ada_fail %}fa-arrows-rotate{% else %}fa-upload{% endif %}"></i> {% if b.ada_fail %}Ganti{% else %}Muat Naik{% endif %}
+                                            <input type="file" name="fail_templat" accept="{{ sambungan_dibenarkan }}" class="hidden"
+                                                   data-label="{{ b.label }}" data-ganti="{% if b.ada_fail %}1{% endif %}" onchange="hantarFail(this)">
+                                        </label>
+                                    </form>
+                                    {% if b.templat %}
+                                    <form method="post" onsubmit="return confirm('Padam templat &quot;{{ b.label|escapejs }}&quot;? Butang Muat Turun Templat dalam borang akan hilang sehingga templat baharu dimuat naik.');">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="tindakan" value="padam">
+                                        <input type="hidden" name="pk" value="{{ b.templat.pk }}">
+                                        <button type="submit" title="Padam" class="w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"><i class="fas fa-trash-can"></i></button>
+                                    </form>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <!-- Templat Lain-lain -->
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+                <div class="px-6 py-4 border-b border-slate-100">
+                    <h2 class="font-bold text-slate-800">Templat Lain-lain</h2>
+                    <p class="text-xs text-slate-400 mt-0.5">Templat tambahan untuk rujukan. Tidak dipaparkan dalam borang modul.</p>
+                </div>
+                <form method="post" enctype="multipart/form-data" class="px-6 py-4 border-b border-slate-100 flex flex-col md:flex-row md:items-end gap-3 bg-slate-50/60" onsubmit="return semakBorangBaharu(this)">
+                    {% csrf_token %}
+                    <input type="hidden" name="tindakan" value="muat_naik">
+                    <input type="hidden" name="tajuk" value="Lain-lain">
+                    <div class="flex-1">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1" for="nama_custom">Nama templat</label>
+                        <input type="text" id="nama_custom" name="nama_custom" maxlength="100" required placeholder="Contoh: Senarai Semak Lawatan"
+                               class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200">
+                    </div>
+                    <div class="flex-1">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1" for="fail_baharu">Fail</label>
+                        <input type="file" id="fail_baharu" name="fail_templat" required accept="{{ sambungan_dibenarkan }}"
+                               class="w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-200 file:px-3 file:py-2 file:text-xs file:font-semibold">
+                    </div>
+                    <button type="submit" class="inline-flex items-center justify-center gap-2 bg-blue-700 hover:bg-blue-800 text-white font-semibold text-sm px-4 py-2 rounded-xl"><i class="fas fa-plus text-xs"></i> Tambah</button>
+                </form>
+                {% if lain_lain %}
+                <table class="w-full text-sm">
+                    <tbody class="divide-y divide-slate-50">
+                    {% for b in lain_lain %}
+                        <tr class="hover:bg-slate-50/60 align-top">
+                            <td class="px-6 py-4 font-semibold text-slate-800">{{ b.templat.nama_custom|default:"(tanpa nama)" }}</td>
+                            <td class="px-6 py-4">
+                                {% if b.ada_fail %}<span class="text-xs text-slate-500 break-all">{{ b.nama_fail }}</span>
+                                {% else %}<span class="inline-flex items-center gap-1 text-[11px] font-bold text-red-700 bg-red-50 border border-red-200 rounded-full px-2 py-0.5"><i class="fas fa-triangle-exclamation"></i> Fail hilang</span>{% endif %}
+                            </td>
+                            <td class="px-6 py-4 text-xs text-slate-500 whitespace-nowrap">
+                                {{ b.templat.dikemaskini_pada|timezone:"Asia/Kuala_Lumpur"|date:"d/m/Y, g:i A" }}
+                                <p class="text-slate-400">oleh {{ b.templat.dimuatnaik_oleh.username|default:"-" }}</p>
+                            </td>
+                            <td class="px-6 py-4 w-px whitespace-nowrap">
+                                <div class="flex items-center justify-end gap-2">
+                                    {% if b.ada_fail %}
+                                    <a href="{% url 'home:muat_turun_templat' b.templat.pk %}" class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"><i class="fas fa-download"></i> Muat Turun</a>
+                                    {% endif %}
+                                    <form method="post" enctype="multipart/form-data" class="borang-muat-naik">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="tindakan" value="muat_naik">
+                                        <input type="hidden" name="pk" value="{{ b.templat.pk }}">
+                                        <label class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer text-white bg-amber-500 hover:bg-amber-600">
+                                            <i class="fas fa-arrows-rotate"></i> Ganti
+                                            <input type="file" name="fail_templat" accept="{{ sambungan_dibenarkan }}" class="hidden"
+                                                   data-label="{{ b.templat.nama_custom|default:'Lain-lain' }}" data-ganti="1" onchange="hantarFail(this)">
+                                        </label>
+                                    </form>
+                                    <form method="post" onsubmit="return confirm('Padam templat &quot;{{ b.templat.nama_custom|default:'Lain-lain'|escapejs }}&quot;?');">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="tindakan" value="padam">
+                                        <input type="hidden" name="pk" value="{{ b.templat.pk }}">
+                                        <button type="submit" title="Padam" class="w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"><i class="fas fa-trash-can"></i></button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                {% else %}
+                <p class="px-6 py-5 text-sm text-slate-400">Tiada templat Lain-lain.</p>
+                {% endif %}
+            </section>
+
+            {% if pendua %}
+            <!-- Rekod lama yang tidak digunakan -->
+            <section class="bg-white rounded-2xl shadow-sm border border-amber-200 overflow-hidden">
+                <div class="px-6 py-4 border-b border-amber-100 bg-amber-50/60">
+                    <h2 class="font-bold text-amber-800"><i class="fas fa-box-archive mr-1.5"></i>Rekod Templat Lama ({{ pendua|length }})</h2>
+                    <p class="text-xs text-amber-700 mt-0.5">Jenis yang sama dimuat naik lebih daripada sekali. Borang hanya menggunakan rekod terkini (di atas), jadi rekod di bawah tidak digunakan dan boleh dipadam.</p>
+                </div>
+                <table class="w-full text-sm">
+                    <tbody class="divide-y divide-slate-50">
+                    {% for b in pendua %}
+                        <tr class="align-top">
+                            <td class="px-6 py-3 font-semibold text-slate-700">{{ b.templat }}</td>
+                            <td class="px-6 py-3 text-xs text-slate-500 break-all">{% if b.ada_fail %}{{ b.nama_fail }}{% else %}<span class="text-red-600 font-semibold">Fail hilang</span>{% endif %}</td>
+                            <td class="px-6 py-3 text-xs text-slate-500 whitespace-nowrap">{{ b.templat.dikemaskini_pada|timezone:"Asia/Kuala_Lumpur"|date:"d/m/Y, g:i A" }}</td>
+                            <td class="px-6 py-3 w-px whitespace-nowrap">
+                                <div class="flex items-center justify-end gap-2">
+                                    {% if b.ada_fail %}
+                                    <a href="{% url 'home:muat_turun_templat' b.templat.pk %}" class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"><i class="fas fa-download"></i> Muat Turun</a>
+                                    {% endif %}
+                                    <form method="post" onsubmit="return confirm('Padam rekod templat lama ini?');">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="tindakan" value="padam">
+                                        <input type="hidden" name="pk" value="{{ b.templat.pk }}">
+                                        <button type="submit" title="Padam" class="w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"><i class="fas fa-trash-can"></i></button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </section>
+            {% endif %}
+        </main>
+    </div>
+</div>
+
+<!-- Paparan sedang memuat naik -->
+<div id="sedang-muat-naik" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40">
+    <div class="bg-white rounded-2xl shadow-xl px-8 py-6 flex items-center gap-4">
+        <i class="fas fa-spinner fa-spin text-blue-600 text-xl"></i>
+        <p class="text-sm font-semibold text-slate-700">Sedang memuat naik templat...</p>
+    </div>
+</div>
+
+<script>
+const SAMBUNGAN_DIBENARKAN = '{{ sambungan_dibenarkan|escapejs }}'.split(',');
+const SAIZ_MAKS = {{ saiz_maks_mb }} * 1024 * 1024;
+
+function semakFail(fail) {
+    if (!fail) return 'Sila pilih fail.';
+    const titik = fail.name.lastIndexOf('.');
+    const sambungan = titik >= 0 ? fail.name.slice(titik).toLowerCase() : '';
+    if (!SAMBUNGAN_DIBENARKAN.includes(sambungan)) return 'Jenis fail tidak dibenarkan. Hanya Excel (.xlsx, .xls), CSV, PDF atau Word (.docx, .doc).';
+    if (fail.size > SAIZ_MAKS) return 'Saiz fail melebihi had {{ saiz_maks_mb }} MB.';
+    return null;
+}
+
+function tunjukSedangMuatNaik() {
+    const el = document.getElementById('sedang-muat-naik');
+    el.classList.remove('hidden');
+    el.classList.add('flex');
+}
+
+function hantarFail(input) {
+    const fail = input.files[0];
+    if (!fail) return;
+    const ralat = semakFail(fail);
+    if (ralat) { alert(ralat); input.value = ''; return; }
+    const tindakan = input.dataset.ganti ? 'Ganti' : 'Muat naik';
+    if (!confirm(tindakan + ' templat "' + input.dataset.label + '" dengan fail "' + fail.name + '"?')) { input.value = ''; return; }
+    tunjukSedangMuatNaik();
+    input.form.submit();
+}
+
+function semakBorangBaharu(borang) {
+    const ralat = semakFail(borang.querySelector('input[type=file]').files[0]);
+    if (ralat) { alert(ralat); return false; }
+    tunjukSedangMuatNaik();
+    return true;
+}
+</script>
+</body>
+</html>

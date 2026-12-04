@@ -1,0 +1,18 @@
+{# Laluan (breadcrumb): Senarai Fasiliti › Nama Fasiliti › Modul. Konteks: fp (boleh None), modul (teks, pilihan). #}
+<div class="bg-white border-b border-slate-100">
+    <div class="px-8 py-2 text-[11px] font-semibold text-slate-400 flex flex-wrap items-center gap-1.5">
+        <a href="{% url 'home:senarai_fasiliti' %}" class="hover:text-blue-600 transition"><i class="fas fa-hospital-alt mr-1"></i>Senarai Fasiliti</a>
+        {% if fp %}
+            <i class="fas fa-chevron-right text-[8px]"></i>
+            {% if modul %}
+                <a href="{% url 'home:pilih_modul' fp.pk %}" class="hover:text-blue-600 transition">{{ fp.nama_fasiliti }}</a>
+            {% else %}
+                <span class="text-slate-600">{{ fp.nama_fasiliti }}</span>
+            {% endif %}
+        {% endif %}
+        {% if modul %}
+            <i class="fas fa-chevron-right text-[8px]"></i>
+            <span class="text-slate-600">{{ modul }}</span>
+        {% endif %}
+    </div>
+</div>

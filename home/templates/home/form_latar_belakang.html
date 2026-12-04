@@ -26,12 +26,14 @@
 <nav class="bg-white border-b border-slate-100 shadow-sm sticky top-0 z-40">
     <div class="px-8 py-3 flex items-center justify-between">
         <div class="flex items-center gap-3">
+            {% include 'home/_butang_menu.html' %}
             <div class="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center"><img src="{% static 'home/images/jata negara.png' %}" alt="KKM" class="w-6 h-6 object-contain"></div>
             <div><p class="text-[9px] font-bold tracking-widest text-indigo-600 uppercase leading-none">KKM</p><p class="text-sm font-extrabold text-slate-800 leading-none">Latar Belakang</p></div>
         </div>
         <a href="{% if fp %}{% url 'home:pilih_modul' fp.pk %}{% else %}{% url 'home:senarai_fasiliti' %}{% endif %}" class="flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50">Kembali</a>
     </div>
 </nav>
+{% if mode == 'tambah' %}{% include 'home/_laluan.html' with modul='Tambah Fasiliti' %}{% else %}{% include 'home/_laluan.html' with modul='Bahagian 1: Latar Belakang' %}{% endif %}
 
 <div class="bg-gradient-to-r from-indigo-700 via-indigo-600 to-indigo-500 relative overflow-hidden">
     <div class="absolute inset-0 opacity-10" style="background-image:radial-gradient(circle,#fff 1px,transparent 1px);background-size:24px 24px;"></div>
@@ -124,5 +126,6 @@
 </div>
 </form>
 </main>
+{% include 'home/_laci_menu.html' %}
 </body>
 </html>

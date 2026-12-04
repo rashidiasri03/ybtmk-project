@@ -1,0 +1,6 @@
+{# Butang ☰ untuk membuka laci menu (_laci_menu.html). Guna: include ... with gelap=True untuk bar atas gelap. #}
+<button type="button" onclick="bukaLaciMenu()" aria-label="Buka menu" title="Menu"
+        class="w-9 h-9 rounded-xl flex items-center justify-center transition shrink-0
+        {% if gelap %}bg-white bg-opacity-10 hover:bg-opacity-20 text-white{% else %}bg-slate-100 hover:bg-slate-200 text-slate-600{% endif %}">
+    <i class="fas fa-bars text-sm"></i>
+</button>

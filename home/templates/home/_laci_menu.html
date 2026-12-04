@@ -1,0 +1,58 @@
+{% load static %}
+{% comment %}
+    Laci menu gelongsor (slide-out) untuk halaman skrin penuh: Peta, Pilih Modul, borang modul, dll.
+    Dibuka oleh butang ☰ (_butang_menu.html). Kandungan menu SAMA seperti menu sisi (_menu_utama.html).
+{% endcomment %}
+<div id="laci-menu-latar" onclick="tutupLaciMenu()"
+     style="position:fixed;inset:0;z-index:3000;background:rgba(15,23,42,.45);opacity:0;pointer-events:none;transition:opacity .25s;"></div>
+<aside id="laci-menu" aria-label="Menu utama" aria-hidden="true" inert
+       class="bg-gradient-to-b from-slate-900 to-blue-950 text-white flex flex-col"
+       style="position:fixed;top:0;bottom:0;left:0;width:272px;max-width:85vw;z-index:3001;transform:translateX(-105%);transition:transform .28s ease;box-shadow:8px 0 30px rgba(0,0,0,.25);">
+    <div class="px-5 py-4 border-b border-white border-opacity-10 flex items-center gap-3 shrink-0">
+        <img src="{% static 'home/images/jata negara.png' %}" alt="Logo" class="h-9 w-9 rounded-xl object-cover ring-2 ring-white ring-opacity-20 shrink-0">
+        <div class="flex-1 min-w-0">
+            <p class="text-blue-300 text-[10px] font-semibold tracking-widest uppercase">{{ label_peranan|default:"Dashboard" }}</p>
+            <p class="text-white font-bold text-sm leading-tight">YBTMK Dashboard</p>
+        </div>
+        <button type="button" onclick="tutupLaciMenu()" aria-label="Tutup menu"
+                class="w-8 h-8 rounded-lg flex items-center justify-center text-blue-200 hover:bg-white hover:bg-opacity-10">
+            <i class="fas fa-times"></i>
+        </button>
+    </div>
+    <div class="px-5 py-3 border-b border-white border-opacity-10 text-xs text-blue-300 shrink-0 truncate">
+        <span class="inline-block w-2 h-2 rounded-full bg-green-400 mr-1.5"></span>Log masuk sebagai
+        <strong class="text-white">{{ request.user.username }}</strong>
+    </div>
+    <nav class="flex-1 px-3 py-3 space-y-1 overflow-y-auto">
+        {% include 'home/_menu_utama.html' %}
+    </nav>
+    <div class="px-3 py-4 border-t border-white border-opacity-10 shrink-0">
+        <form method="post" action="{% url 'logout' %}" onsubmit="return confirm('Log keluar daripada sistem YBTMK Dashboard?');">
+            {% csrf_token %}
+            <button type="submit" class="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium text-red-300 hover:bg-red-500 hover:bg-opacity-20 hover:text-white transition-colors">
+                <i class="fas fa-sign-out-alt w-4 text-center"></i> Log Keluar
+            </button>
+        </form>
+    </div>
+</aside>
+<script>
+function bukaLaciMenu() {
+    var laci = document.getElementById('laci-menu'), latar = document.getElementById('laci-menu-latar');
+    laci.style.transform = 'translateX(0)';
+    laci.setAttribute('aria-hidden', 'false');
+    laci.removeAttribute('inert');
+    latar.style.opacity = '1';
+    latar.style.pointerEvents = 'auto';
+    var tutup = laci.querySelector('button');
+    if (tutup) tutup.focus();
+}
+function tutupLaciMenu() {
+    var laci = document.getElementById('laci-menu'), latar = document.getElementById('laci-menu-latar');
+    laci.style.transform = 'translateX(-105%)';
+    laci.setAttribute('aria-hidden', 'true');
+    laci.setAttribute('inert', '');
+    latar.style.opacity = '0';
+    latar.style.pointerEvents = 'none';
+}
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') tutupLaciMenu(); });
+</script>

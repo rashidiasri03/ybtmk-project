@@ -32,6 +32,38 @@
             display:flex; flex-direction:column; transition:transform .3s ease;
         }
         #sidepanel.collapsed { transform:translateX(-290px); }
+        /* tab lipat panel carian */
+        #panel-tab {
+            position:fixed; top:84px; left:290px; z-index:901; width:20px; height:48px;
+            background:rgba(255,255,255,.96); border:1px solid #e2e8f0; border-left:none;
+            border-radius:0 10px 10px 0; box-shadow:2px 0 8px rgba(0,0,0,.06);
+            display:flex; align-items:center; justify-content:center; cursor:pointer;
+            color:#64748b; transition:left .3s ease;
+        }
+        #panel-tab:hover { color:#2563eb; }
+        /* kotak carian terapung (bila panel dilipat) */
+        #cari-terapung {
+            position:fixed; top:76px; left:30px; z-index:950; width:250px;
+            opacity:0; pointer-events:none; transition:opacity .2s;
+        }
+        #cari-terapung.tunjuk { opacity:1; pointer-events:auto; }
+        #panel-tutup-mudah { display:none; }
+        /* tablet: alih penapis "Peta Lawatan" ke kanan supaya tidak menutup panel carian & tab */
+        @media (min-width: 768px) and (max-width: 1100px) {
+            #penapis-lawatan { left:auto !important; right:14px; transform:none !important; }
+        }
+        /* skrin kecil: panel carian jadi helaian dari bawah */
+        @media (max-width: 767px) {
+            #sidepanel {
+                top:auto; left:0; right:0; bottom:0; width:100%; height:55vh;
+                border-right:none; border-top:1px solid #e2e8f0; border-radius:18px 18px 0 0;
+                box-shadow:0 -6px 24px rgba(0,0,0,.12);
+            }
+            #sidepanel.collapsed { transform:translateY(105%); }
+            #panel-tab, #legend { display:none !important; }
+            #panel-tutup-mudah { display:flex; }
+            #cari-terapung { top:auto; bottom:16px; left:14px; right:14px; width:auto; }
+        }
 
         #panel-list { flex:1; overflow-y:auto; padding:8px; }
         #panel-list::-webkit-scrollbar { width:4px; }
@@ -137,10 +169,7 @@
 <!-- TOPBAR -->
 <div id="topbar">
     <div class="flex items-center gap-3">
-        <button onclick="togglePanel()"
-                class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 transition">
-            <i class="fas fa-bars text-xs"></i>
-        </button>
+        {% include 'home/_butang_menu.html' %}
         <div class="w-8 h-8 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center overflow-hidden">
             <img src="{% static 'home/images/jata negara.png' %}" alt="KKM" class="w-6 h-6 object-contain">
         </div>
@@ -155,7 +184,7 @@
         <a href="{% url 'home:peta_fasiliti' %}" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-bold transition">
             <i class="fas fa-map-marked-alt text-[10px]"></i> Peta
         </a>
-        <a href="{% url 'home:bahagian' %}" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+        <a href="{% url 'home:dashboard_fasiliti' %}" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
             <i class="fas fa-chart-bar text-[10px]"></i> Dashboard
         </a>
         <a href="{% url 'home:senarai_fasiliti' %}" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
@@ -199,7 +228,7 @@
 </div>
 
 <!-- Dropdown Filter Lawatan (Tengah Peta) -->
-<div style="position:fixed; top:85px; left:50%; transform:translateX(-50%); z-index:1000; background:rgba(255,255,255,0.95); backdrop-filter:blur(8px); padding:8px 16px; border-radius:30px; box-shadow:0 4px 15px rgba(0,0,0,0.1); border:1px solid #e2e8f0; display:flex; align-items:center; gap:10px;">
+<div id="penapis-lawatan" style="position:fixed; top:85px; left:50%; transform:translateX(-50%); z-index:1000; background:rgba(255,255,255,0.95); backdrop-filter:blur(8px); padding:8px 16px; border-radius:30px; box-shadow:0 4px 15px rgba(0,0,0,0.1); border:1px solid #e2e8f0; display:flex; align-items:center; gap:10px;">
     <span style="font-size:0.75rem; font-weight:700; color:#475569;">Peta Lawatan:</span>
     <select id="filter-lawatan" onchange="applyFilter()" style="font-size:0.75rem; font-weight:700; color:#0f172a; border:none; background:transparent; outline:none; cursor:pointer;">
         <option value="semua">Keseluruhan</option>
@@ -212,6 +241,10 @@
 
 <!-- SIDE PANEL -->
 <div id="sidepanel">
+    <button type="button" id="panel-tutup-mudah" onclick="setPanel(false, true)" aria-label="Tutup senarai"
+            class="w-full items-center justify-center gap-2 py-2 text-[11px] font-bold text-slate-500">
+        <span class="w-10 h-1 rounded-full bg-slate-300"></span>
+    </button>
     <div class="px-3 pt-3 pb-2 border-b border-slate-100">
         <div class="relative">
             <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
@@ -228,6 +261,21 @@
     <div id="panel-list"></div>
     <div class="px-3 py-2.5 border-t border-slate-100 text-[10px] text-slate-400 font-semibold" id="count-label">
         Menunjukkan {{ jumlah }} fasiliti
+    </div>
+</div>
+
+<!-- Tab lipat panel carian -->
+<button type="button" id="panel-tab" onclick="togglePanel()" aria-label="Lipat panel carian" title="Lipat / buka panel carian">
+    <i class="fas fa-chevron-left text-[10px]" id="panel-tab-ikon"></i>
+</button>
+
+<!-- Carian terapung: dipaparkan bila panel dilipat -->
+<div id="cari-terapung">
+    <div class="relative">
+        <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+        <input id="cari-terapung-input" type="text" placeholder="Cari fasiliti..." autocomplete="off"
+               onfocus="bukaPanelDariCarian()" oninput="bukaPanelDariCarian()"
+               class="w-full pl-8 pr-3 py-2.5 rounded-xl bg-white border border-slate-200 shadow-md text-slate-800 text-xs placeholder-slate-400 outline-none focus:border-blue-400">
     </div>
 </div>
 
@@ -459,6 +507,7 @@ map.on('load', () => {
         map.getSource('selected-fasiliti').setData({ type:'FeatureCollection', features:[e.features[0]] });
         const idx = FASILITI_DATA.findIndex(f => f.pk === pk);
         if (idx >= 0) {
+            if (!panelOpen && !skrinKecil()) setPanel(true, false);
             document.querySelectorAll('.fac-row').forEach(r => r.classList.remove('fac-selected'));
             const selRow = document.querySelector(`.fac-row[data-idx="${idx}"]`);
             if (selRow) { selRow.classList.add('fac-selected'); selRow.scrollIntoView({ behavior:'smooth', block:'nearest' }); }
@@ -573,12 +622,35 @@ function filterStatus(s) {
     applyFilter();
 }
 
+// ── Panel carian fasiliti: boleh dilipat, keadaan diingati dalam pelayar ──
+const KUNCI_PANEL = 'ybtmk_peta_panel_terbuka';
+const skrinKecil = () => window.matchMedia('(max-width: 767px)').matches;
 let panelOpen = true;
-function togglePanel() {
-    panelOpen = !panelOpen;
-    document.getElementById('sidepanel').classList.toggle('collapsed',!panelOpen);
-    document.getElementById('legend').style.left = panelOpen ? 'calc(290px + 14px)' : '14px';
+function setPanel(buka, simpan) {
+    panelOpen = buka;
+    document.getElementById('sidepanel').classList.toggle('collapsed', !buka);
+    document.getElementById('legend').style.left = buka ? 'calc(290px + 14px)' : '14px';
+    document.getElementById('panel-tab').style.left = buka ? '290px' : '0px';
+    document.getElementById('panel-tab-ikon').className = 'fas text-[10px] ' + (buka ? 'fa-chevron-left' : 'fa-chevron-right');
+    document.getElementById('cari-terapung').classList.toggle('tunjuk', !buka);
+    if (simpan) { try { localStorage.setItem(KUNCI_PANEL, buka ? '1' : '0'); } catch (e) {} }
 }
+function togglePanel() { setPanel(!panelOpen, true); }
+function bukaPanelDariCarian() {
+    const terapung = document.getElementById('cari-terapung-input');
+    const utama = document.getElementById('search-input');
+    utama.value = terapung.value;
+    filterList();
+    setPanel(true, false);
+    utama.focus();
+    utama.setSelectionRange(utama.value.length, utama.value.length);
+}
+(function pulihkanPanel() {
+    let simpanan = null;
+    try { simpanan = localStorage.getItem(KUNCI_PANEL); } catch (e) {}
+    // Lalai: terbuka di komputer, dilipat di telefon
+    setPanel(simpanan === null ? !skrinKecil() : simpanan === '1', false);
+})();
 
 let is3D = true;
 function toggle3D() {
@@ -822,5 +894,6 @@ function simpanLawatan(e, pk) {
     </div>
 </div>
 
+{% include 'home/_laci_menu.html' %}
 </body>
 </html>
