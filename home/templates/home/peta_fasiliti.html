@@ -770,7 +770,7 @@ function itemDrawer(i) {
     }
     if (i.jenis === 'fail') {
         const v = i.ada
-            ? `<a href="${esc(i.url)}" target="_blank" rel="noopener" style="color:#2563eb;font-size:.7rem;font-weight:700;"><i class="fas fa-eye"></i> Lihat</a>
+            ? `<a href="${esc(i.url)}" target="_blank" rel="noopener" data-pratonton="${esc(i.url_pratonton)}" onclick="return pratontonFail(this.dataset.pratonton)" style="color:#2563eb;font-size:.7rem;font-weight:700;"><i class="fas fa-eye"></i> Lihat</a>
                &nbsp;·&nbsp;<a href="${esc(i.url)}?muat_turun=1" style="color:#475569;font-size:.7rem;font-weight:700;"><i class="fas fa-download"></i> Muat Turun</a>`
             : KOSONG;
         return selDrawer(i.label, v, false);
@@ -894,6 +894,7 @@ function simpanLawatan(e, pk) {
     </div>
 </div>
 
+{% include 'home/_pratonton_fail.html' %}
 {% include 'home/_laci_menu.html' %}
 </body>
 </html>

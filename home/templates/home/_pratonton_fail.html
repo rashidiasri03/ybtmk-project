@@ -1,0 +1,215 @@
+{% comment %}
+    Tetingkap pratonton fail (PDF, imej, Excel, CSV, Word).
+    Guna: {% include 'home/_pratonton_fail.html' %} sekali dalam halaman, kemudian panggil
+    pratontonFail(url_pratonton) - url_pratonton dari paparan_profil.py (item 'fail').
+    Kandungan fail dibina dengan textContent sahaja (tiada innerHTML dari data fail).
+{% endcomment %}
+<style>
+    #pratonton-latar { position:fixed; inset:0; z-index:4000; background:rgba(15,23,42,.6); display:none; align-items:center; justify-content:center; padding:16px; }
+    #pratonton-latar.buka { display:flex; }
+    #pratonton-kotak { background:#fff; border-radius:16px; width:min(1100px,100%); height:min(88vh,900px); display:flex; flex-direction:column; overflow:hidden; box-shadow:0 25px 60px rgba(0,0,0,.3); font-family:'Inter',system-ui,sans-serif; }
+    #pratonton-kepala { display:flex; align-items:center; gap:10px; padding:12px 16px; border-bottom:1px solid #e2e8f0; }
+    #pratonton-tajuk { flex:1; min-width:0; font-size:14px; font-weight:700; color:#1e293b; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .pratonton-btn { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:700; padding:7px 12px; border-radius:10px; border:1px solid #e2e8f0; color:#334155; background:#fff; text-decoration:none; cursor:pointer; white-space:nowrap; }
+    .pratonton-btn:hover { background:#f8fafc; }
+    .pratonton-btn.utama { background:#1d4ed8; border-color:#1d4ed8; color:#fff; }
+    .pratonton-btn.utama:hover { background:#1e40af; }
+    #pratonton-tutup { width:34px; height:34px; border-radius:10px; border:none; background:transparent; color:#64748b; font-size:18px; cursor:pointer; }
+    #pratonton-tutup:hover { background:#fee2e2; color:#dc2626; }
+    #pratonton-tab { display:none; gap:4px; padding:8px 16px 0; border-bottom:1px solid #e2e8f0; overflow-x:auto; }
+    #pratonton-tab button { font-size:12px; font-weight:600; padding:6px 12px; border:1px solid #e2e8f0; border-bottom:none; border-radius:8px 8px 0 0; background:#f8fafc; color:#475569; cursor:pointer; white-space:nowrap; }
+    #pratonton-tab button[aria-selected="true"] { background:#fff; color:#1d4ed8; border-color:#bfdbfe; }
+    #pratonton-badan { flex:1; min-height:0; overflow:auto; background:#f8fafc; position:relative; }
+    #pratonton-badan iframe { width:100%; height:100%; border:0; background:#fff; display:block; }
+    #pratonton-badan .pp-imej { display:flex; align-items:center; justify-content:center; min-height:100%; padding:16px; }
+    #pratonton-badan .pp-imej img { max-width:100%; max-height:calc(88vh - 120px); object-fit:contain; border-radius:8px; background:#fff; box-shadow:0 2px 10px rgba(0,0,0,.08); }
+    #pratonton-badan .pp-mesej { max-width:460px; margin:60px auto; text-align:center; color:#475569; font-size:14px; line-height:1.6; padding:0 16px; }
+    #pratonton-badan .pp-mesej i { font-size:36px; color:#94a3b8; display:block; margin-bottom:12px; }
+    #pratonton-badan .pp-nota { font-size:11px; color:#92400e; background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:6px 10px; margin:12px 16px 0; }
+    #pratonton-badan table { border-collapse:collapse; font-size:12px; background:#fff; margin:12px 16px 16px; }
+    #pratonton-badan th, #pratonton-badan td { border:1px solid #e2e8f0; padding:5px 8px; text-align:left; vertical-align:top; white-space:pre-wrap; max-width:320px; color:#334155; }
+    #pratonton-badan th.pp-no { background:#f1f5f9; color:#94a3b8; font-weight:600; text-align:right; min-width:34px; }
+    #pratonton-badan tr:first-child td { background:#eff6ff; font-weight:700; color:#1e3a8a; }
+    #pratonton-badan .pp-dokumen { max-width:820px; margin:16px auto; background:#fff; padding:32px 40px; border-radius:8px; box-shadow:0 2px 10px rgba(0,0,0,.06); }
+    #pratonton-badan .pp-dokumen p { font-size:13px; line-height:1.7; color:#1e293b; margin:0 0 10px; white-space:pre-wrap; }
+    #pratonton-badan .pp-dokumen table { margin:8px 0 14px; width:100%; }
+    #pratonton-badan .pp-dokumen tr:first-child td { background:#fff; font-weight:400; color:#334155; }
+    @keyframes pp-pusing { to { transform:rotate(360deg); } }
+    #pratonton-badan .pp-muat { width:30px; height:30px; border:3px solid #cbd5e1; border-top-color:#1d4ed8; border-radius:50%; animation:pp-pusing .8s linear infinite; margin:80px auto 12px; }
+    @media (max-width: 640px) {
+        #pratonton-latar { padding:0; }
+        #pratonton-kotak { border-radius:0; height:100%; }
+        .pratonton-btn .pp-label { display:none; }
+        #pratonton-badan .pp-dokumen { padding:20px; margin:8px; }
+    }
+</style>
+
+<div id="pratonton-latar" role="dialog" aria-modal="true" aria-labelledby="pratonton-tajuk" onclick="if (event.target === this) tutupPratonton()">
+    <div id="pratonton-kotak">
+        <div id="pratonton-kepala">
+            <i class="fas fa-file-alt" style="color:#94a3b8"></i>
+            <div id="pratonton-tajuk">Pratonton fail</div>
+            <a id="pratonton-tab-baharu" class="pratonton-btn" href="#" target="_blank" rel="noopener" title="Buka dalam tab baharu"><i class="fas fa-up-right-from-square"></i><span class="pp-label">Tab baharu</span></a>
+            <a id="pratonton-muat-turun" class="pratonton-btn utama" href="#" title="Muat turun"><i class="fas fa-download"></i><span class="pp-label">Muat Turun</span></a>
+            <button type="button" id="pratonton-tutup" onclick="tutupPratonton()" aria-label="Tutup pratonton">&times;</button>
+        </div>
+        <div id="pratonton-tab" role="tablist"></div>
+        <div id="pratonton-badan"></div>
+    </div>
+</div>
+
+<script>
+(function () {
+    const latar = document.getElementById('pratonton-latar');
+    const badan = document.getElementById('pratonton-badan');
+    const tab = document.getElementById('pratonton-tab');
+    let permintaan = 0;
+    let overflowAsal = '';
+
+    function el(tag, sifat, anak) {
+        const e = document.createElement(tag);
+        if (sifat) Object.keys(sifat).forEach(k => { if (k === 'teks') e.textContent = sifat[k]; else e.setAttribute(k, sifat[k]); });
+        (anak || []).forEach(a => a && e.appendChild(a));
+        return e;
+    }
+
+    function mesej(ikon, teks) {
+        badan.replaceChildren(el('div', { class: 'pp-mesej' }, [el('i', { class: 'fas ' + ikon }), el('div', { teks: teks })]));
+    }
+
+    function pdfTidakDisokong() {
+        // navigator.pdfViewerEnabled: false di kebanyakan pelayar telefon
+        if (navigator.pdfViewerEnabled === false) return true;
+        return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) && navigator.pdfViewerEnabled !== true;
+    }
+
+    function nota(teks) { return el('div', { class: 'pp-nota', teks: teks }); }
+
+    function binaJadual(baris, bernombor) {
+        const tbody = el('tbody');
+        baris.forEach((r, i) => {
+            const tr = el('tr');
+            if (bernombor) tr.appendChild(el('th', { class: 'pp-no', teks: String(i + 1) }));
+            r.forEach(c => tr.appendChild(el('td', { teks: c })));
+            tbody.appendChild(tr);
+        });
+        return el('table', null, [tbody]);
+    }
+
+    function paparHelaian(h) {
+        const isi = [];
+        if (h.dipotong_baris) isi.push(nota('Hanya 300 baris pertama dipaparkan. Muat turun fail untuk melihat semua data.'));
+        if (h.dipotong_lajur) isi.push(nota('Hanya 30 lajur pertama dipaparkan.'));
+        if (!h.baris.length) {
+            badan.replaceChildren(...isi);
+            badan.appendChild(el('div', { class: 'pp-mesej' }, [el('i', { class: 'fas fa-table' }), el('div', { teks: 'Helaian ini kosong.' })]));
+            return;
+        }
+        isi.push(binaJadual(h.baris, true));
+        badan.replaceChildren(...isi);
+        badan.scrollTop = 0;
+    }
+
+    function paparJadual(data) {
+        const helaian = data.helaian || [];
+        if (!helaian.length) { mesej('fa-table', 'Tiada helaian yang boleh dipaparkan dalam fail ini.'); return; }
+        tab.replaceChildren();
+        if (helaian.length > 1 || data.helaian_lebih) {
+            helaian.forEach((h, i) => {
+                const b = el('button', { type: 'button', role: 'tab', 'aria-selected': i === 0 ? 'true' : 'false', teks: h.nama || ('Helaian ' + (i + 1)) });
+                b.addEventListener('click', () => {
+                    tab.querySelectorAll('button').forEach(x => x.setAttribute('aria-selected', 'false'));
+                    b.setAttribute('aria-selected', 'true');
+                    paparHelaian(h);
+                });
+                tab.appendChild(b);
+            });
+            if (data.helaian_lebih) tab.appendChild(el('span', { style: 'font-size:11px;color:#94a3b8;align-self:center;padding:0 6px', teks: '(10 helaian pertama sahaja)' }));
+            tab.style.display = 'flex';
+        }
+        paparHelaian(helaian[0]);
+    }
+
+    function paparDokumen(data) {
+        const kertas = el('div', { class: 'pp-dokumen' });
+        (data.blok || []).forEach(b => {
+            if (b.jenis === 'perenggan') kertas.appendChild(el('p', { teks: b.teks }));
+            else if (b.jenis === 'jadual') kertas.appendChild(binaJadual(b.baris, false));
+        });
+        if (!kertas.childNodes.length) { mesej('fa-file-word', 'Dokumen ini tiada teks untuk dipaparkan.'); return; }
+        const isi = [];
+        isi.push(nota('Pratonton teks sahaja. Format, gambar dan susun atur asal dipaparkan bila fail dimuat turun.'));
+        if (data.dipotong) isi.push(nota('Dokumen panjang - hanya bahagian awal dipaparkan.'));
+        isi.push(kertas);
+        badan.replaceChildren(...isi);
+    }
+
+    window.pratontonFail = function (urlPratonton) {
+        const nombor = ++permintaan;
+        document.getElementById('pratonton-tajuk').textContent = 'Memuatkan…';
+        document.getElementById('pratonton-tab-baharu').style.display = 'none';
+        document.getElementById('pratonton-muat-turun').style.display = 'none';
+        tab.style.display = 'none';
+        tab.replaceChildren();
+        badan.replaceChildren(el('div', { class: 'pp-muat' }), el('div', { style: 'text-align:center;font-size:13px;color:#64748b', teks: 'Memuatkan pratonton…' }));
+        if (!latar.classList.contains('buka')) overflowAsal = document.body.style.overflow;
+        latar.classList.add('buka');
+        document.body.style.overflow = 'hidden';
+        document.getElementById('pratonton-tutup').focus();
+
+        fetch(urlPratonton, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+            .then(r => r.json().catch(() => ({ ralat: 'Pratonton tidak dapat dimuatkan (ralat ' + r.status + '). Sila cuba lagi.' })))
+            .then(data => {
+                if (nombor !== permintaan) return;  // tetingkap sudah ditutup / fail lain dibuka
+                if (data.ralat) {
+                    document.getElementById('pratonton-tajuk').textContent = 'Fail tidak dapat dibuka';
+                    mesej('fa-triangle-exclamation', data.ralat);
+                    return;
+                }
+                document.getElementById('pratonton-tajuk').textContent = data.nama;
+                const tabBaharu = document.getElementById('pratonton-tab-baharu');
+                const muatTurun = document.getElementById('pratonton-muat-turun');
+                tabBaharu.href = data.url; muatTurun.href = data.url_muat_turun;
+                muatTurun.style.display = '';
+                tabBaharu.style.display = (data.jenis === 'pdf' || data.jenis === 'imej') ? '' : 'none';
+
+                if (data.jenis === 'pdf' && pdfTidakDisokong()) {
+                    // Kebanyakan pelayar telefon tidak memaparkan PDF dalam iframe
+                    const butang = el('a', { class: 'pratonton-btn utama', href: data.url, target: '_blank', rel: 'noopener', style: 'margin-top:14px', teks: 'Buka PDF' });
+                    badan.replaceChildren(el('div', { class: 'pp-mesej' }, [el('i', { class: 'fas fa-file-pdf' }),
+                        el('div', { teks: 'Pelayar telefon tidak dapat memaparkan PDF di sini. Tekan butang di bawah untuk membukanya.' }), butang]));
+                } else if (data.jenis === 'pdf') {
+                    badan.replaceChildren(el('iframe', { src: data.url, title: 'Pratonton ' + data.nama }));
+                } else if (data.jenis === 'imej') {
+                    const img = el('img', { src: data.url, alt: data.nama });
+                    img.addEventListener('error', () => mesej('fa-image', 'Imej tidak dapat dipaparkan. Sila muat turun fail ini.'));
+                    badan.replaceChildren(el('div', { class: 'pp-imej' }, [img]));
+                } else if (data.jenis === 'jadual') {
+                    paparJadual(data);
+                } else if (data.jenis === 'dokumen') {
+                    paparDokumen(data);
+                } else {
+                    mesej('fa-file-circle-question', data.sebab || 'Pratonton tidak tersedia untuk fail ini. Sila muat turun.');
+                }
+            })
+            .catch(() => {
+                if (nombor !== permintaan) return;
+                document.getElementById('pratonton-tajuk').textContent = 'Fail tidak dapat dibuka';
+                mesej('fa-wifi', 'Sambungan gagal. Semak internet anda dan cuba lagi.');
+            });
+        return false;
+    };
+
+    window.tutupPratonton = function () {
+        permintaan++;
+        latar.classList.remove('buka');
+        badan.replaceChildren();  // hentikan iframe / imej
+        tab.replaceChildren();
+        document.body.style.overflow = overflowAsal;
+    };
+
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && latar.classList.contains('buka')) { e.stopImmediatePropagation(); tutupPratonton(); }
+    }, true);
+})();
+</script>

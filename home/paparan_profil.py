@@ -372,6 +372,7 @@ def _bina_item(fp, obj, item, nama_pautan):
         nama = f.name if f else ''
         hasil['nama_fail'] = nama.rsplit('/', 1)[-1] if nama else ''
         hasil['url'] = reverse('home:fail_profil', args=[fp.pk, nama_pautan, item['medan']]) if nama else ''
+        hasil['url_pratonton'] = reverse('home:pratonton_fail_profil', args=[fp.pk, nama_pautan, item['medan']]) if nama else ''
         hasil['ada'] = bool(nama)
 
     elif jenis == 'kenderaan':

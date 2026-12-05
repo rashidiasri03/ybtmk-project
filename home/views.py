@@ -27,6 +27,9 @@ import re
 import traceback
 from .paparan_profil import bina_paparan, medan_fail_sah
 from .menu_utama import peranan_pengguna
+from .pratonton import HAD_SAIZ as HAD_SAIZ_PRATONTON, bina_pratonton, jenis_pratonton, sebab_tiada_pratonton
+from django.views.decorators.clickjacking import xframe_options_sameorigin
+import mimetypes
 from .medan_profiling import (
     MEDAN_INFRASTRUKTUR, MEDAN_ASET_PERUBATAN, MEDAN_SUMBER_MANUSIA,
     MEDAN_PERKHIDMATAN, MEDAN_KEWANGAN, MEDAN_DIGITAL,
@@ -1789,6 +1792,7 @@ def urus_templat(request):
 
 
 @login_required
+@xframe_options_sameorigin  # boleh dipaparkan dalam tetingkap pratonton (iframe) laman ini sendiri
 def fail_profil(request, pk, kluster, medan):
     """
     Buka fail yang dimuat naik dalam profil fasiliti (semua peranan yang log masuk, termasuk Top Management).
@@ -1812,9 +1816,50 @@ def fail_profil(request, pk, kluster, medan):
     muat_turun = request.GET.get('muat_turun') == '1'
     if getattr(settings, 'GUNA_R2', False):
         # Pautan R2 bertandatangan (sah 1 jam) - fail dihantar terus dari R2, bukan melalui Render
-        parameter = {'ResponseContentDisposition': f'attachment; filename="{nama}"'} if muat_turun else None
+        if muat_turun:
+            parameter = {'ResponseContentDisposition': f'attachment; filename="{nama}"'}
+        else:
+            # 'inline' + jenis kandungan betul supaya PDF/imej dipaparkan (bukan dimuat turun) dalam pratonton
+            parameter = {'ResponseContentDisposition': f'inline; filename="{nama}"'}
+            jenis_mime = mimetypes.guess_type(nama)[0]
+            if jenis_mime:
+                parameter['ResponseContentType'] = jenis_mime
         return redirect(f.storage.url(f.name, parameters=parameter))
     return FileResponse(f.open('rb'), as_attachment=muat_turun, filename=nama)
+
+
+@login_required
+def pratonton_fail_profil(request, pk, kluster, medan):
+    """
+    JSON untuk tetingkap pratonton fail (semua peranan yang log masuk, termasuk Top Management).
+    PDF/imej: pelayar paparkan terus dari 'url'. Excel/CSV/Word: kandungan dibaca di sini (lihat pratonton.py).
+    """
+    fp = get_object_or_404(FacilityProfile, pk=pk)
+    if not medan_fail_sah(kluster, medan):
+        raise Http404('Medan fail tidak sah')
+    kluster_obj = getattr(fp, kluster, None)
+    f = getattr(kluster_obj, medan, None) if kluster_obj else None
+    if not _fail_wujud(f):
+        return JsonResponse({'ralat': 'Fail tidak dijumpai dalam storan. Sila muat naik semula fail tersebut melalui borang modul.'}, status=404)
+
+    url = reverse('home:fail_profil', args=[fp.pk, kluster, medan])
+    nama = os.path.basename(f.name)
+    data = {'nama': nama, 'url': url, 'url_muat_turun': f'{url}?muat_turun=1', 'jenis': jenis_pratonton(nama) or 'tiada'}
+
+    if data['jenis'] == 'tiada':
+        data['sebab'] = sebab_tiada_pratonton(nama)
+    elif data['jenis'] in ('excel', 'csv', 'word'):
+        try:
+            if f.size > HAD_SAIZ_PRATONTON:
+                data.update(jenis='tiada', sebab='Fail melebihi 5 MB dan terlalu besar untuk pratonton. Sila muat turun untuk membukanya.')
+            else:
+                with f.open('rb') as fh:
+                    kandungan = fh.read(HAD_SAIZ_PRATONTON + 1)
+                data.update(bina_pratonton(data['jenis'], kandungan))
+        except Exception:
+            traceback.print_exc()
+            data.update(jenis='tiada', sebab='Kandungan fail tidak dapat dibaca untuk pratonton (mungkin rosak atau dilindungi kata laluan). Sila muat turun untuk membukanya.')
+    return JsonResponse(data)
 
 
 @login_required
