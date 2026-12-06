@@ -1,0 +1,91 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1.0">
+    <title>{% if rekod %}Kemas Kini{% else %}Rekod{% endif %} Penyelenggaraan {{ k.no_pendaftaran }} | YBTMK</title>
+    <link rel="icon" type="image/png" href="{% static 'home/images/jata negara.png' %}">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>body { font-family: 'Inter', sans-serif; }</style>
+</head>
+<body class="bg-slate-50 min-h-screen antialiased">
+    <nav class="bg-white border-b border-slate-200 sticky top-0 z-40">
+        <div class="max-w-3xl mx-auto px-4 h-14 flex items-center gap-3">
+            {% include 'home/_butang_menu.html' %}
+            <a href="{% url 'home:detail_kenderaan' k.pk %}" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 shrink-0" title="Kembali"><i class="fas fa-arrow-left text-sm"></i></a>
+            <div class="min-w-0">
+                <p class="text-sm font-extrabold text-slate-800 truncate">{% if rekod %}Kemas Kini{% else %}Rekod{% endif %} Penyelenggaraan · {{ k.no_pendaftaran }}</p>
+                <p class="text-[11px] text-slate-500 truncate">{{ k.get_jenis_kenderaan_display }} · {{ k.profil_fasiliti.maklumat_asas.nama_fasiliti }}</p>
+            </div>
+        </div>
+    </nav>
+
+    <main class="max-w-3xl mx-auto px-4 py-5">
+        <form method="post" enctype="multipart/form-data" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-5">
+            {% csrf_token %}
+            {% if form.errors %}<div class="rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3"><i class="fas fa-exclamation-circle mr-1"></i> Rekod belum disimpan. Sila semak medan bertanda merah.</div>{% endif %}
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {% for field in form %}
+                    {% if field.name in "tarikh,jenis,odometer_km,kos,bengkel" %}
+                    <div class="{% if field.name == 'bengkel' %}sm:col-span-2{% endif %}">
+                        <label class="block text-xs font-bold text-slate-600 mb-1.5" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        {{ field }}
+                        {% if field.name == 'odometer_km' and k.odometer_km is not None %}<p class="text-[11px] text-slate-400 mt-1">Bacaan terkini kenderaan: {{ k.odometer_km }} km</p>{% endif %}
+                        {% if field.errors %}<p class="text-xs text-red-600 font-semibold mt-1">{{ field.errors.0 }}</p>{% endif %}
+                    </div>
+                    {% endif %}
+                {% endfor %}
+                <div class="sm:col-span-2">
+                    <label class="block text-xs font-bold text-slate-600 mb-1.5" for="{{ form.butiran.id_for_label }}">{{ form.butiran.label }}</label>
+                    {{ form.butiran }}
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block text-xs font-bold text-slate-600 mb-1.5" for="{{ form.fail_invois.id_for_label }}">{{ form.fail_invois.label }}</label>
+                    {{ form.fail_invois }}
+                    <p class="text-[11px] text-slate-400 mt-1">PDF, JPG/PNG, Excel atau Word · maksimum 10 MB · disimpan dalam storan kekal.</p>
+                    {% if form.fail_invois.errors %}<p class="text-xs text-red-600 font-semibold mt-1">{{ form.fail_invois.errors.0 }}</p>{% endif %}
+                </div>
+            </div>
+
+            <div class="border-t border-slate-100 pt-5">
+                <p class="text-sm font-extrabold text-slate-700"><i class="fas fa-calendar-check text-blue-500 mr-1.5"></i> Servis Seterusnya</p>
+                <p class="text-xs text-slate-400 mt-0.5 mb-3">Jika diisi, jadual servis kenderaan dikemas kini (semasa: {% if k.tarikh_servis_seterusnya %}{{ k.tarikh_servis_seterusnya|date:"d/m/Y" }}{% else %}tiada tarikh{% endif %}{% if k.km_servis_seterusnya %} / {{ k.km_servis_seterusnya }} km{% endif %}).</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1.5" for="{{ form.tarikh_servis_seterusnya.id_for_label }}">{{ form.tarikh_servis_seterusnya.label }}</label>
+                        {{ form.tarikh_servis_seterusnya }}
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1.5" for="{{ form.km_servis_seterusnya.id_for_label }}">{{ form.km_servis_seterusnya.label }}</label>
+                        {{ form.km_servis_seterusnya }}
+                        {% if form.km_servis_seterusnya.errors %}<p class="text-xs text-red-600 font-semibold mt-1">{{ form.km_servis_seterusnya.errors.0 }}</p>{% endif %}
+                    </div>
+                </div>
+                {% if k.status == 'servis' or k.status == 'rosak' %}
+                <label class="mt-4 flex items-start gap-3 p-3 rounded-xl border border-emerald-200 bg-emerald-50 cursor-pointer">
+                    {{ form.kembali_beroperasi }}
+                    <span class="text-sm text-emerald-800"><b>{{ form.kembali_beroperasi.label }}</b><br><span class="text-xs">Status kini "{{ k.get_status_display }}" akan ditukar kepada "Beroperasi".</span></span>
+                </label>
+                {% endif %}
+            </div>
+
+            <div class="flex justify-end gap-3 pt-2">
+                <a href="{% url 'home:detail_kenderaan' k.pk %}" class="px-5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold text-slate-600 hover:bg-slate-50">Batal</a>
+                <button type="submit" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold"><i class="fas fa-save mr-1.5"></i> Simpan</button>
+            </div>
+        </form>
+
+        {% if rekod and boleh_padam %}
+        <form method="post" action="{% url 'home:padam_rekod_penyelenggaraan' rekod.pk %}" class="mt-4 text-right" onsubmit="return confirm('Padam rekod penyelenggaraan ini secara kekal?');">
+            {% csrf_token %}
+            <button type="submit" class="text-xs font-bold text-red-600 hover:text-red-800"><i class="fas fa-trash mr-1"></i> Padam rekod ini</button>
+        </form>
+        {% endif %}
+    </main>
+    {% include 'home/_laci_menu.html' %}
+</body>
+</html>

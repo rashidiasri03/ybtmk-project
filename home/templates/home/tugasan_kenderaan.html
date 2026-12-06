@@ -1,0 +1,71 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1.0">
+    <title>Tugasan Kenderaan | YBTMK</title>
+    <link rel="icon" type="image/png" href="{% static 'home/images/jata negara.png' %}">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>body { font-family: 'Inter', sans-serif; }</style>
+</head>
+<body class="bg-slate-50 min-h-screen antialiased">
+    <nav class="bg-white border-b border-slate-200 sticky top-0 z-40">
+        <div class="max-w-5xl mx-auto px-4 h-14 flex items-center gap-3">
+            {% include 'home/_butang_menu.html' %}
+            <div class="min-w-0 flex-1">
+                <p class="text-sm font-extrabold text-slate-800 truncate">{% if is_jkn %}Tugasan Saya{% else %}Tugasan Kenderaan{% endif %}</p>
+                <p class="text-[11px] text-slate-500 truncate">{% if is_admin or is_tm %}Semua fasiliti{% else %}Fasiliti seliaan anda{% endif %} · kenderaan yang memerlukan tindakan</p>
+            </div>
+            <a href="{% url 'home:aset_kenderaan_list' %}" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 shrink-0"><i class="fas fa-ambulance mr-1"></i><span class="hidden sm:inline">Aset Kenderaan</span></a>
+        </div>
+    </nav>
+
+    <main class="max-w-5xl mx-auto px-4 py-5 space-y-5">
+        {% for msg in messages %}
+        <div class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium {% if msg.tags == 'success' %}bg-green-50 border border-green-200 text-green-700{% else %}bg-red-50 border border-red-200 text-red-700{% endif %}">{{ msg }}</div>
+        {% endfor %}
+
+        <div class="grid grid-cols-3 gap-3">
+            <div class="bg-white rounded-2xl border border-red-200 p-4"><p class="text-[10px] font-bold text-red-600 uppercase">Tidak Siaga</p><p class="text-2xl font-black text-red-600">{{ rk.tidak_siaga }}</p></div>
+            <div class="bg-white rounded-2xl border border-amber-200 p-4"><p class="text-[10px] font-bold text-amber-700 uppercase">Perlu Tindakan</p><p class="text-2xl font-black text-amber-600">{{ rk.tindakan }}</p></div>
+            <div class="bg-white rounded-2xl border border-emerald-200 p-4"><p class="text-[10px] font-bold text-emerald-700 uppercase">Siaga</p><p class="text-2xl font-black text-emerald-600">{{ rk.siaga }}</p></div>
+        </div>
+
+        {% for k in tugasan %}
+        <article class="bg-white rounded-2xl border shadow-sm p-4 {% if k.kesiagaan.tahap == 'tidak_siaga' %}border-red-200{% else %}border-amber-200{% endif %}">
+            <div class="flex flex-col sm:flex-row sm:items-start gap-3">
+                <div class="flex-1 min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <a href="{% url 'home:detail_kenderaan' k.pk %}" class="text-base font-black text-slate-800 hover:text-blue-700">{{ k.no_pendaftaran }}</a>
+                        {% include 'home/_kesiagaan_kenderaan.html' with s=k.kesiagaan %}
+                        <span class="text-[11px] text-slate-500">{{ k.get_jenis_kenderaan_display }} · {{ k.profil_fasiliti.maklumat_asas.nama_fasiliti }}</span>
+                    </div>
+                    <ul class="mt-2 space-y-1">
+                        {% for sebab in k.kesiagaan.merah %}<li class="flex gap-2 text-[13px] text-red-700"><i class="fas fa-times-circle mt-0.5 text-red-500"></i><span>{{ sebab }}</span></li>{% endfor %}
+                        {% for sebab in k.kesiagaan.kuning %}<li class="flex gap-2 text-[13px] text-amber-800"><i class="fas fa-exclamation-circle mt-0.5 text-amber-500"></i><span>{{ sebab }}</span></li>{% endfor %}
+                    </ul>
+                </div>
+                {% if k.boleh_ubah %}
+                <div class="flex sm:flex-col gap-2 shrink-0">
+                    <a href="{% url 'home:semakan_kesiagaan' k.pk %}" class="flex-1 text-center px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"><i class="fas fa-clipboard-check mr-1"></i>Semakan</a>
+                    <a href="{% url 'home:tambah_rekod_penyelenggaraan' k.pk %}" class="flex-1 text-center px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold"><i class="fas fa-wrench mr-1"></i>Rekod Servis</a>
+                    <a href="{% url 'home:edit_kenderaan' k.pk %}" class="flex-1 text-center px-3 py-2 rounded-lg border border-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-50"><i class="fas fa-pen mr-1"></i>Kemas Kini</a>
+                </div>
+                {% endif %}
+            </div>
+        </article>
+        {% empty %}
+        <div class="bg-white rounded-2xl border border-emerald-200 p-10 text-center">
+            <i class="fas fa-check-circle text-4xl text-emerald-400 mb-3"></i>
+            <p class="font-bold text-slate-700">Tiada tugasan. Semua kenderaan dalam skop anda Siaga.</p>
+        </div>
+        {% endfor %}
+
+        <p class="text-[11px] text-slate-400 text-center">Status dikira automatik: semakan ambulans sah {{ tetapan.hari_sah_semakan }} hari · amaran servis {{ tetapan.hari_amaran_servis }} hari / {{ tetapan.km_amaran_servis }} km{% if boleh_tetapan %} · <a class="text-blue-600" href="{% url 'home:tetapan_kesiagaan' %}">Ubah tetapan</a>{% endif %}</p>
+    </main>
+    {% include 'home/_laci_menu.html' %}
+</body>
+</html>

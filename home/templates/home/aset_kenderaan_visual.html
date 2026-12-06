@@ -1,4 +1,4 @@
-{% load static %}
+{% load static tz %}
 <!DOCTYPE html>
 <html lang="ms">
 <head>
@@ -82,10 +82,16 @@
                     <p class="text-xs text-slate-500 mt-0.5">
                         {% if is_admin or is_tm %}Semua fasiliti{% else %}Fasiliti seliaan anda{% endif %} ·
                         <b>{{ kpi.jumlah }}</b> kenderaan operasi ({{ kpi.beroperasi }} beroperasi, {{ kpi.servis }} dalam penyelenggaraan, {{ kpi.rosak }} rosak){% if kpi.lupus %} · {{ kpi.lupus }} lupus{% endif %}
-                        {% if kpi.ambulan %} · Ambulans beroperasi <b>{{ kpi.kadar_ambulan }}%</b> ({{ kpi.ambulan_beroperasi }}/{{ kpi.ambulan }}){% endif %}
+                    </p>
+                    <p class="text-xs mt-1">
+                        <span class="font-bold text-emerald-700">{{ rk.siaga }} Siaga</span> ·
+                        <span class="font-bold text-amber-700">{{ rk.tindakan }} Perlu Tindakan</span> ·
+                        <span class="font-bold text-red-700">{{ rk.tidak_siaga }} Tidak Siaga</span>
+                        {% if rk.ambulan %} · Kesiagaan ambulans <b>{{ rk.kadar_ambulan }}%</b> ({{ rk.ambulan_siaga }}/{{ rk.ambulan }}){% endif %}
                     </p>
                 </div>
                 <div class="flex items-center gap-2">
+                    {% if not is_tm %}<a href="{% url 'home:tugasan_kenderaan' %}" class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:bg-slate-50"><i class="fas fa-clipboard-check mr-1.5 text-amber-500"></i>Tugasan{% if rk.perlu_tindakan %} <span class="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[11px]">{{ rk.perlu_tindakan }}</span>{% endif %}</a>{% endif %}
                     {% if is_admin %}<a href="{% url 'home:aset_kenderaan_list' %}" class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:bg-slate-50"><i class="fas fa-table mr-1.5 text-slate-400"></i>Jadual Penuh</a>{% endif %}
                     {% if boleh_tambah %}<a href="{% url 'home:tambah_kenderaan' %}" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-lg shadow-blue-600/20"><i class="fas fa-plus mr-1.5"></i>Daftar Kenderaan</a>{% endif %}
                 </div>
@@ -113,7 +119,7 @@
                     <div class="border-b border-slate-200/60 pb-4 mb-4">
                         <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Identiti Utama</p>
                         <h2 class="text-2xl font-black text-slate-800 tracking-tight leading-none mb-2">{{ selected_k.no_pendaftaran }}</h2>
-                        {% include 'home/_status_kenderaan.html' with k=selected_k %}
+                        <div class="flex flex-wrap gap-1.5">{% include 'home/_kesiagaan_kenderaan.html' with s=selected_k.kesiagaan %}{% include 'home/_status_kenderaan.html' with k=selected_k %}</div>
                     </div>
                     <div>
                         <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">No. Enjin / Chasis</p>
@@ -131,7 +137,7 @@
                     <div>
                         <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Dikemas Kini</p>
                         {% if selected_k.dikemaskini_pada %}
-                        <p class="text-sm font-bold text-slate-700" title="{{ selected_k.dikemaskini_pada|date:'d/m/Y H:i' }}">{{ selected_k.dikemaskini_pada|timesince }} lalu</p>
+                        <p class="text-sm font-bold text-slate-700" title="{{ selected_k.dikemaskini_pada|timezone:"Asia/Kuala_Lumpur"|date:"d/m/Y H:i" }}">{{ selected_k.dikemaskini_pada|timesince }} lalu</p>
                         <p class="text-[10px] text-slate-500">oleh {{ selected_k.dikemaskini_oleh.get_full_name|default:selected_k.dikemaskini_oleh.username|default:"—" }}</p>
                         {% else %}
                         <p class="text-xs font-semibold text-slate-400 italic">Belum direkod (sebelum jejak audit diaktifkan)</p>
@@ -176,6 +182,119 @@
                             <div class="mt-1">{% include 'home/_status_kenderaan.html' with k=selected_k %}</div>
                         </div>
                     </div>
+                </div>
+            </div>
+
+
+            <!-- KESIAGAAN, SERVIS & SEMAKAN (Fasa K2) - semuanya dari rekod sebenar -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Kesiagaan & sebab -->
+                <div class="bg-white rounded-xl border shadow-sm p-5 {% if selected_k.kesiagaan.tahap == 'tidak_siaga' %}border-red-200{% elif selected_k.kesiagaan.tahap == 'tindakan' %}border-amber-200{% elif selected_k.kesiagaan.tahap == 'siaga' %}border-emerald-200{% else %}border-slate-200{% endif %}" id="panel-kesiagaan">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="text-xs font-extrabold text-slate-700 uppercase tracking-wider"><i class="fas fa-shield-alt text-emerald-500 mr-2"></i>Status Kesiagaan</h3>
+                        {% include 'home/_kesiagaan_kenderaan.html' with s=selected_k.kesiagaan %}
+                    </div>
+                    {% if selected_k.kesiagaan.tahap == 'siaga' %}
+                        <p class="text-sm text-emerald-700 font-semibold"><i class="fas fa-check mr-1"></i> Semua syarat kesiagaan dipenuhi.</p>
+                    {% elif selected_k.kesiagaan.tahap == 'lupus' %}
+                        <p class="text-sm text-slate-500">Kenderaan telah dilupuskan dan tidak dikira dalam KPI.</p>
+                    {% else %}
+                        <ul class="space-y-1.5">
+                            {% for sebab in selected_k.kesiagaan.merah %}<li class="flex gap-2 text-[13px] text-red-700"><i class="fas fa-times-circle mt-0.5 text-red-500"></i><span>{{ sebab }}</span></li>{% endfor %}
+                            {% for sebab in selected_k.kesiagaan.kuning %}<li class="flex gap-2 text-[13px] text-amber-800"><i class="fas fa-exclamation-circle mt-0.5 text-amber-500"></i><span>{{ sebab }}</span></li>{% endfor %}
+                        </ul>
+                    {% endif %}
+                    {% if selected_k.boleh_ubah and selected_k.status != 'lupus' %}
+                    <div class="flex flex-wrap gap-2 mt-4 pt-4 border-t border-slate-100">
+                        {% if sejarah.ada_item %}<a href="{% url 'home:semakan_kesiagaan' selected_k.pk %}" class="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"><i class="fas fa-clipboard-check mr-1"></i> Buat Semakan</a>{% endif %}
+                        <a href="{% url 'home:tambah_rekod_penyelenggaraan' selected_k.pk %}" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold"><i class="fas fa-wrench mr-1"></i> Rekod Servis</a>
+                    </div>
+                    {% endif %}
+                    <p class="text-[10px] text-slate-400 mt-3">Dikira automatik: semakan ambulans sah {{ tetapan.hari_sah_semakan }} hari · amaran servis {{ tetapan.hari_amaran_servis }} hari / {{ tetapan.km_amaran_servis }} km{% if boleh_tetapan %} · <a class="text-blue-600" href="{% url 'home:tetapan_kesiagaan' %}">Tetapan</a>{% endif %}</p>
+                </div>
+
+                <!-- Servis & odometer -->
+                <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+                    <h3 class="text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-3"><i class="fas fa-tachometer-alt text-blue-500 mr-2"></i>Servis &amp; Odometer</h3>
+                    <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+                        <div><dt class="text-[10px] font-bold text-slate-400 uppercase">Odometer</dt>
+                            <dd class="font-bold text-slate-800">{% if selected_k.odometer_km is not None %}{{ selected_k.odometer_km }} km{% else %}<span class="text-slate-400 font-normal italic">Belum diisi</span>{% endif %}</dd>
+                            {% if selected_k.odometer_dikemaskini %}<dd class="text-[10px] text-slate-400">pada {{ selected_k.odometer_dikemaskini|date:"d/m/Y" }}</dd>{% endif %}</div>
+                        <div><dt class="text-[10px] font-bold text-slate-400 uppercase">Servis Terakhir</dt>
+                            <dd class="font-bold text-slate-800">{% if selected_k.tarikh_servis_terakhir %}{{ selected_k.tarikh_servis_terakhir|date:"d/m/Y" }}{% else %}<span class="text-slate-400 font-normal italic">Belum diisi</span>{% endif %}</dd></div>
+                        <div><dt class="text-[10px] font-bold text-slate-400 uppercase">Servis Seterusnya</dt>
+                            <dd class="font-bold text-slate-800">{% if selected_k.tarikh_servis_seterusnya %}{{ selected_k.tarikh_servis_seterusnya|date:"d/m/Y" }}{% else %}<span class="text-slate-400 font-normal italic">—</span>{% endif %}</dd></div>
+                        <div><dt class="text-[10px] font-bold text-slate-400 uppercase">Atau pada</dt>
+                            <dd class="font-bold text-slate-800">{% if selected_k.km_servis_seterusnya %}{{ selected_k.km_servis_seterusnya }} km{% else %}<span class="text-slate-400 font-normal italic">—</span>{% endif %}</dd></div>
+                        <div class="col-span-2 pt-2 border-t border-slate-100"><dt class="text-[10px] font-bold text-slate-400 uppercase">Kos Penyelenggaraan (12 bulan)</dt>
+                            <dd class="font-bold text-slate-800">{% if sejarah.kos_setahun is not None %}RM {{ sejarah.kos_setahun|floatformat:2 }}{% else %}<span class="text-slate-400 font-normal italic">Tiada rekod kos</span>{% endif %}</dd></div>
+                    </dl>
+                </div>
+
+                <!-- Semakan terkini -->
+                <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+                    <h3 class="text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-3"><i class="fas fa-clipboard-list text-violet-500 mr-2"></i>Semakan Kesiagaan Terkini</h3>
+                    {% with s=selected_k.semakan_terkini %}
+                    {% if s %}
+                        <p class="text-sm font-bold text-slate-800">{{ s.tarikh|timezone:"Asia/Kuala_Lumpur"|date:"d/m/Y H:i" }}</p>
+                        <p class="text-[11px] text-slate-500">oleh {{ s.disemak_oleh.get_full_name|default:s.disemak_oleh.username|default:"—" }}{% if s.odometer_km is not None %} · {{ s.odometer_km }} km{% endif %}</p>
+                        {% if s.bil_gagal %}
+                            <ul class="mt-3 space-y-1">
+                                {% for i in s.keputusan %}{% if not i.ok %}<li class="text-[12px] {% if i.wajib %}text-red-700{% else %}text-amber-800{% endif %}"><i class="fas fa-times mr-1"></i>{{ i.nama }}{% if i.wajib %} <span class="text-[9px] font-bold uppercase">(wajib)</span>{% endif %}</li>{% endif %}{% endfor %}
+                            </ul>
+                        {% else %}
+                            <p class="mt-3 text-[13px] font-semibold text-emerald-700"><i class="fas fa-check-circle mr-1"></i> Semua {{ s.keputusan|length }} item OK</p>
+                        {% endif %}
+                        {% if s.catatan %}<p class="mt-2 text-[11px] text-slate-500 italic">"{{ s.catatan }}"</p>{% endif %}
+                    {% else %}
+                        <p class="text-sm text-slate-400 italic">Belum ada semakan kesiagaan direkodkan.</p>
+                    {% endif %}
+                    {% endwith %}
+                </div>
+            </div>
+
+            <!-- SEJARAH: semakan & penyelenggaraan -->
+            <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="px-5 py-3 border-b border-slate-100 bg-slate-50"><h3 class="text-xs font-extrabold text-slate-700 uppercase tracking-wider">Sejarah Penyelenggaraan <span class="text-slate-400 font-semibold normal-case">({{ sejarah.bil_rekod }} rekod)</span></h3></div>
+                    <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead><tr class="text-[10px] font-bold text-slate-400 uppercase border-b border-slate-100"><th class="p-3">Tarikh</th><th class="p-3">Jenis</th><th class="p-3">Odometer</th><th class="p-3 text-right">Kos (RM)</th><th class="p-3"></th></tr></thead>
+                        <tbody class="divide-y divide-slate-50">
+                        {% for r in sejarah.rekod %}
+                            <tr class="align-top">
+                                <td class="p-3 font-semibold text-slate-700 whitespace-nowrap">{{ r.tarikh|date:"d/m/Y" }}</td>
+                                <td class="p-3"><p class="font-semibold text-slate-700">{{ r.get_jenis_display }}</p><p class="text-[10px] text-slate-400">{{ r.bengkel|default:"" }}</p>{% if r.butiran %}<p class="text-[11px] text-slate-500 mt-0.5">{{ r.butiran|truncatechars:90 }}</p>{% endif %}</td>
+                                <td class="p-3 text-slate-600 whitespace-nowrap">{% if r.odometer_km is not None %}{{ r.odometer_km }} km{% else %}—{% endif %}</td>
+                                <td class="p-3 text-right text-slate-700 font-semibold">{% if r.kos is not None %}{{ r.kos|floatformat:2 }}{% else %}—{% endif %}</td>
+                                <td class="p-3 text-right whitespace-nowrap">
+                                    {% if r.fail_invois %}<a href="{% url 'home:invois_penyelenggaraan' r.pk %}" target="_blank" rel="noopener" class="text-blue-600 hover:text-blue-800" title="Invois"><i class="fas fa-file-invoice"></i></a>{% endif %}
+                                    {% if selected_k.boleh_ubah %}<a href="{% url 'home:edit_rekod_penyelenggaraan' selected_k.pk r.pk %}" class="ml-2 text-slate-400 hover:text-blue-600" title="Kemas kini"><i class="fas fa-pen"></i></a>{% endif %}
+                                </td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="5" class="p-6 text-center text-slate-400">Belum ada rekod penyelenggaraan.</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                    </div>
+                </div>
+                <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="px-5 py-3 border-b border-slate-100 bg-slate-50"><h3 class="text-xs font-extrabold text-slate-700 uppercase tracking-wider">Sejarah Semakan Kesiagaan <span class="text-slate-400 font-semibold normal-case">(10 terkini)</span></h3></div>
+                    <table class="w-full text-left text-xs">
+                        <thead><tr class="text-[10px] font-bold text-slate-400 uppercase border-b border-slate-100"><th class="p-3">Tarikh</th><th class="p-3">Oleh</th><th class="p-3">Keputusan</th></tr></thead>
+                        <tbody class="divide-y divide-slate-50">
+                        {% for s in sejarah.semakan %}
+                            <tr>
+                                <td class="p-3 font-semibold text-slate-700 whitespace-nowrap">{{ s.tarikh|timezone:"Asia/Kuala_Lumpur"|date:"d/m/Y H:i" }}</td>
+                                <td class="p-3 text-slate-600">{{ s.disemak_oleh.username|default:"—" }}</td>
+                                <td class="p-3">{% if not s.lulus_wajib %}<span class="font-bold text-red-600">{{ s.bil_gagal }} gagal (ada item wajib)</span>{% elif s.bil_gagal %}<span class="font-bold text-amber-700">{{ s.bil_gagal }} item perlu perhatian</span>{% else %}<span class="font-bold text-emerald-600">Semua OK</span>{% endif %}</td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="3" class="p-6 text-center text-slate-400">Belum ada semakan.</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
                 </div>
             </div>
 
@@ -244,7 +363,7 @@
                                 <tr class="text-[9px] font-black text-slate-400 uppercase tracking-wider bg-slate-50/80 backdrop-blur-md">
                                     <th class="p-4">Identiti & Lokasi Fasiliti</th>
                                     <th class="p-4">Status Kontrak Servis</th>
-                                    <th class="p-4">Status Operasi</th>
+                                    <th class="p-4">Kesiagaan / Status</th>
                                     {% if not is_tm %}<th class="p-4 text-right">Tindakan</th>{% endif %}
                                 </tr>
                             </thead>
@@ -263,7 +382,7 @@
                                         </div>
                                     </td>
                                     <td class="p-4">{% include 'home/_kontrak_kenderaan.html' with k=k %}</td>
-                                    <td class="p-4">{% include 'home/_status_kenderaan.html' with k=k %}</td>
+                                    <td class="p-4"><div class="flex flex-col items-start gap-1">{% include 'home/_kesiagaan_kenderaan.html' with s=k.kesiagaan %}{% include 'home/_status_kenderaan.html' with k=k %}</div></td>
                                     {% if not is_tm %}
                                     <td class="p-4 text-right" onclick="event.stopPropagation();">
                                         {% if k.boleh_ubah %}

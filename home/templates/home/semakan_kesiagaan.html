@@ -1,0 +1,126 @@
+{% load static tz %}
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1.0">
+    <title>Semakan Kesiagaan {{ k.no_pendaftaran }} | YBTMK</title>
+    <link rel="icon" type="image/png" href="{% static 'home/images/jata negara.png' %}">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .pilihan input { position:absolute; opacity:0; pointer-events:none; }
+        .pilihan label { cursor:pointer; user-select:none; }
+        .pilihan input:checked + label.ok { background:#059669; border-color:#059669; color:#fff; }
+        .pilihan input:checked + label.gagal { background:#dc2626; border-color:#dc2626; color:#fff; }
+        .pilihan input:focus-visible + label { outline:2px solid #2563eb; outline-offset:2px; }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen antialiased">
+    <nav class="bg-white border-b border-slate-200 sticky top-0 z-40">
+        <div class="max-w-3xl mx-auto px-4 h-14 flex items-center gap-3">
+            {% include 'home/_butang_menu.html' %}
+            <a href="{% url 'home:detail_kenderaan' k.pk %}" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 shrink-0" title="Kembali"><i class="fas fa-arrow-left text-sm"></i></a>
+            <div class="min-w-0">
+                <p class="text-sm font-extrabold text-slate-800 truncate">Semakan Kesiagaan · {{ k.no_pendaftaran }}</p>
+                <p class="text-[11px] text-slate-500 truncate">{{ k.get_jenis_kenderaan_display }} · {{ k.profil_fasiliti.maklumat_asas.nama_fasiliti }}</p>
+            </div>
+        </div>
+    </nav>
+
+    <main class="max-w-3xl mx-auto px-4 py-5 pb-28">
+        {% if semakan_lepas %}
+        <p class="text-[12px] text-slate-500 mb-4"><i class="fas fa-history mr-1"></i> Semakan lepas: {{ semakan_lepas.tarikh|timezone:"Asia/Kuala_Lumpur"|date:"d/m/Y H:i" }} oleh {{ semakan_lepas.disemak_oleh.username|default:"—" }}{% if semakan_lepas.bil_gagal %} · <span class="text-red-600 font-semibold">{{ semakan_lepas.bil_gagal }} item gagal</span>{% endif %}</p>
+        {% endif %}
+
+        <form method="post" id="borang-semakan" novalidate>
+            {% csrf_token %}
+            {% if form.errors %}
+            <div class="mb-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3"><i class="fas fa-exclamation-circle mr-1"></i> Semakan belum disimpan. Sila lengkapkan item bertanda merah.</div>
+            {% endif %}
+
+            <div class="flex items-center justify-between mb-3">
+                <p class="text-xs text-slate-500">Tandakan setiap item. Item <span class="font-bold text-red-600">WAJIB</span> yang Tidak OK menjadikan kenderaan <b>Tidak Siaga</b>.</p>
+                <button type="button" onclick="semuaOk()" class="shrink-0 ml-3 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-bold">Semua OK</button>
+            </div>
+
+            {% for kategori, senarai in kumpulan_item %}
+            <section class="bg-white rounded-2xl border border-slate-200 shadow-sm mb-4 overflow-hidden">
+                <h2 class="px-4 py-2.5 bg-slate-50 border-b border-slate-100 text-[11px] font-extrabold text-slate-600 uppercase tracking-wider">{{ kategori }}</h2>
+                <ul class="divide-y divide-slate-100">
+                {% for item, medan in senarai %}
+                    <li class="px-4 py-3 {% if medan.errors %}bg-red-50{% endif %}" data-item="{{ item.pk }}">
+                        <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+                            <p class="flex-1 text-sm text-slate-800 leading-snug">{{ item.nama }}{% if item.wajib %} <span class="ml-1 text-[9px] font-extrabold text-red-600 uppercase align-middle">Wajib</span>{% endif %}</p>
+                            <div class="pilihan flex gap-2 shrink-0" role="radiogroup" aria-label="{{ item.nama }}">
+                                <input type="radio" id="i{{ item.pk }}_ok" name="{{ medan.html_name }}" value="ok" {% if medan.value == 'ok' %}checked{% endif %}>
+                                <label for="i{{ item.pk }}_ok" class="ok px-4 py-2 rounded-xl border-2 border-slate-200 text-sm font-bold text-slate-600 min-w-[84px] text-center"><i class="fas fa-check mr-1"></i>OK</label>
+                                <input type="radio" id="i{{ item.pk }}_gagal" name="{{ medan.html_name }}" value="gagal" {% if medan.value == 'gagal' %}checked{% endif %}>
+                                <label for="i{{ item.pk }}_gagal" class="gagal px-4 py-2 rounded-xl border-2 border-slate-200 text-sm font-bold text-slate-600 min-w-[110px] text-center"><i class="fas fa-times mr-1"></i>Tidak OK</label>
+                            </div>
+                        </div>
+                        {% if medan.errors %}<p class="text-xs text-red-600 font-semibold mt-1">{{ medan.errors.0 }}</p>{% endif %}
+                    </li>
+                {% endfor %}
+                </ul>
+            </section>
+            {% endfor %}
+
+            <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1.5" for="{{ form.odometer_km.id_for_label }}">{{ form.odometer_km.label }}</label>
+                    {{ form.odometer_km }}
+                    {% if k.odometer_km is not None %}<p class="text-[11px] text-slate-400 mt-1">Bacaan terakhir: {{ k.odometer_km }} km{% if k.odometer_dikemaskini %} ({{ k.odometer_dikemaskini|date:"d/m/Y" }}){% endif %}</p>{% endif %}
+                    {% if form.odometer_km.errors %}<p class="text-xs text-red-600 font-semibold mt-1">{{ form.odometer_km.errors.0 }}</p>{% endif %}
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1.5" for="{{ form.catatan.id_for_label }}">{{ form.catatan.label }}</label>
+                    {{ form.catatan }}
+                </div>
+            </section>
+
+            <div class="fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur border-t border-slate-200 z-30">
+                <div class="max-w-3xl mx-auto px-4 py-3 flex items-center gap-3">
+                    <p class="flex-1 text-xs text-slate-500" id="kiraan-semakan">0 / {{ form.item|length }} item ditanda</p>
+                    <button type="submit" class="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold"><i class="fas fa-save mr-1.5"></i> Simpan Semakan</button>
+                </div>
+            </div>
+        </form>
+    </main>
+
+    <script>
+    (function () {
+        const borang = document.getElementById('borang-semakan');
+        const jumlah = {{ form.item|length }};
+        function kira() {
+            const n = borang.querySelectorAll('.pilihan input:checked').length;
+            const gagal = borang.querySelectorAll('.pilihan input[value=gagal]:checked').length;
+            document.getElementById('kiraan-semakan').textContent = n + ' / ' + jumlah + ' item ditanda' + (gagal ? ' · ' + gagal + ' Tidak OK' : '');
+        }
+        window.semuaOk = function () {
+            borang.querySelectorAll('.pilihan input[value=ok]').forEach(i => {
+                const kumpulan = borang.querySelectorAll('input[name="' + i.name + '"]:checked');
+                if (!kumpulan.length) i.checked = true;
+            });
+            kira();
+        };
+        borang.addEventListener('change', kira);
+        borang.addEventListener('submit', function (e) {
+            const belum = [...new Set([...borang.querySelectorAll('.pilihan input')].map(i => i.name))]
+                .filter(n => !borang.querySelector('input[name="' + n + '"]:checked'));
+            if (belum.length) {
+                e.preventDefault();
+                const li = borang.querySelector('input[name="' + belum[0] + '"]').closest('li');
+                li.classList.add('bg-red-50');
+                li.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                alert(belum.length + ' item belum ditanda.');
+            }
+        });
+        kira();
+    })();
+    </script>
+    {% include 'home/_laci_menu.html' %}
+</body>
+</html>

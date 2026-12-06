@@ -1,0 +1,5 @@
+{% comment %}Lencana status kesiagaan (dikira oleh kenderaan.kira_kesiagaan). Guna: {% include 'home/_kesiagaan_kenderaan.html' with s=k.kesiagaan %}{% endcomment %}
+{% if s.tahap == 'siaga' %}<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-600 text-white whitespace-nowrap"><i class="fas fa-check-circle text-[9px]"></i> SIAGA</span>
+{% elif s.tahap == 'tindakan' %}<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-amber-400 text-amber-950 whitespace-nowrap"><i class="fas fa-exclamation-circle text-[9px]"></i> PERLU TINDAKAN</span>
+{% elif s.tahap == 'tidak_siaga' %}<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-red-600 text-white whitespace-nowrap"><i class="fas fa-times-circle text-[9px]"></i> TIDAK SIAGA</span>
+{% else %}<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-slate-200 text-slate-600 whitespace-nowrap"><i class="fas fa-archive text-[9px]"></i> LUPUS</span>{% endif %}

@@ -1,0 +1,89 @@
+{% load static tz %}
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1.0">
+    <title>Tetapan Kesiagaan | YBTMK</title>
+    <link rel="icon" type="image/png" href="{% static 'home/images/jata negara.png' %}">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>body { font-family: 'Inter', sans-serif; }</style>
+</head>
+<body class="bg-slate-50 min-h-screen antialiased">
+<div class="flex min-h-screen">
+    {% include 'home/_sidebar.html' with active_page='tetapan_kesiagaan' %}
+    <div class="ml-64 flex-1 flex flex-col min-w-0">
+        <header class="bg-white border-b border-slate-100 px-8 py-4 flex items-center gap-3 sticky top-0 z-10 shadow-sm">
+            <a href="{% url 'home:aset_kenderaan_list' %}" class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600"><i class="fas fa-arrow-left"></i></a>
+            <div>
+                <h1 class="text-xl font-bold text-slate-800">Tetapan Kesiagaan Kenderaan</h1>
+                <p class="text-slate-400 text-xs mt-0.5">Had kiraan status Siaga / Perlu Tindakan / Tidak Siaga dan senarai semak. Perubahan berkuat kuasa serta-merta untuk semua kenderaan.</p>
+            </div>
+        </header>
+
+        <main class="flex-1 px-8 py-8">
+            {% for msg in messages %}
+            <div class="mb-4 flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium {% if msg.tags == 'success' %}bg-green-50 border border-green-200 text-green-700{% else %}bg-red-50 border border-red-200 text-red-700{% endif %}">{{ msg }}</div>
+            {% endfor %}
+
+            <form method="post" class="space-y-6">
+                {% csrf_token %}
+                {% if form.errors or formset.total_error_count %}<div class="rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3"><i class="fas fa-exclamation-circle mr-1"></i> Tetapan belum disimpan. Sila semak medan bertanda merah.</div>{% endif %}
+
+                <section class="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+                    <h2 class="font-bold text-slate-800 mb-1">Had Kiraan</h2>
+                    <p class="text-xs text-slate-400 mb-4">Dikemas kini {{ tetapan.dikemaskini_pada|timezone:"Asia/Kuala_Lumpur"|date:"d/m/Y H:i" }}{% if tetapan.dikemaskini_oleh %} oleh {{ tetapan.dikemaskini_oleh.username }}{% endif %}</p>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        {% for field in form %}
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 mb-1.5" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                            {{ field }}
+                            {% if field.errors %}<p class="text-xs text-red-600 font-semibold mt-1">{{ field.errors.0 }}</p>{% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                </section>
+
+                <section class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+                    <div class="px-6 py-4 border-b border-slate-100">
+                        <h2 class="font-bold text-slate-800">Senarai Semak Kesiagaan</h2>
+                        <p class="text-xs text-slate-400 mt-0.5">Item <b>Wajib</b> yang gagal menjadikan kenderaan Tidak Siaga. Item tidak aktif disorok daripada borang semakan; sejarah semakan lama tidak berubah. Isi baris kosong di bawah untuk menambah item baharu.</p>
+                    </div>
+                    {{ formset.management_form }}
+                    {% if formset.non_form_errors %}<p class="px-6 py-2 text-xs text-red-600">{{ formset.non_form_errors|join:" " }}</p>{% endif %}
+                    <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead>
+                            <tr class="bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wider font-bold border-b border-slate-200 text-left">
+                                <th class="p-3">Susunan</th><th class="p-3 min-w-[320px]">Item</th><th class="p-3">Kategori</th><th class="p-3">Jenis Kenderaan</th>
+                                <th class="p-3 text-center">Wajib</th><th class="p-3 text-center">Aktif</th><th class="p-3 text-center">Padam</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                        {% for f in formset %}
+                            <tr class="align-top {% if not f.instance.pk %}bg-blue-50/40{% endif %}">
+                                <td class="p-3">{% for h in f.hidden_fields %}{{ h }}{% endfor %}{{ f.susunan }}</td>
+                                <td class="p-3">{{ f.nama }}{% if f.nama.errors %}<p class="text-xs text-red-600 mt-1">{{ f.nama.errors.0 }}</p>{% endif %}{% if not f.instance.pk %}<p class="text-[10px] text-blue-600 mt-1">Item baharu (biarkan kosong jika tidak perlu)</p>{% endif %}</td>
+                                <td class="p-3">{{ f.kategori }}</td>
+                                <td class="p-3">{{ f.jenis_kenderaan }}</td>
+                                <td class="p-3 text-center">{{ f.wajib }}</td>
+                                <td class="p-3 text-center">{{ f.aktif }}</td>
+                                <td class="p-3 text-center">{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                    </div>
+                </section>
+
+                <div class="flex justify-end">
+                    <button type="submit" class="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold"><i class="fas fa-save mr-1.5"></i> Simpan Tetapan</button>
+                </div>
+            </form>
+        </main>
+    </div>
+</div>
+</body>
+</html>

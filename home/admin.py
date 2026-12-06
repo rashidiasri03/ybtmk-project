@@ -43,3 +43,9 @@ admin.site.register(JawapanSoalanTambahan)
 
 from .models import TemplatDokumen
 admin.site.register(TemplatDokumen)
+# Fasa K2 Aset Kenderaan (diurus melalui halaman sistem; didaftarkan di sini untuk semakan Superuser)
+from .models import ItemSemakanKesiagaan, RekodPenyelenggaraan, SemakanKesiagaan, TetapanKesiagaan
+admin.site.register(ItemSemakanKesiagaan)
+admin.site.register(SemakanKesiagaan)
+admin.site.register(RekodPenyelenggaraan)
+admin.site.register(TetapanKesiagaan)

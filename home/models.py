@@ -399,6 +399,13 @@ class AsetKenderaan(models.Model):
     status = models.CharField(max_length=20, choices=STATUS, default='aktif')
     syarikat_servis = models.ForeignKey(SyarikatServisKenderaan, on_delete=models.SET_NULL, null=True, blank=True, related_name='kenderaan_diselenggara')
 
+    # Fasa K2: odometer & jadual servis (semua boleh kosong - rekod lama belum ada data)
+    odometer_km = models.PositiveIntegerField(null=True, blank=True)
+    odometer_dikemaskini = models.DateField(null=True, blank=True)
+    tarikh_servis_terakhir = models.DateField(null=True, blank=True)
+    tarikh_servis_seterusnya = models.DateField(null=True, blank=True)
+    km_servis_seterusnya = models.PositiveIntegerField(null=True, blank=True)
+
     # Jejak audit: rekod sedia ada kekal kosong (tidak diketahui) sehingga dikemas kini selepas ini
     dikemaskini_pada = models.DateTimeField(null=True, blank=True, editable=False)
     dikemaskini_oleh = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, editable=False, related_name='+')
@@ -414,6 +421,89 @@ class AsetKenderaan(models.Model):
 
     def __str__(self):
         return f'{self.no_pendaftaran} ({self.get_jenis_kenderaan_display()})'
+
+
+    def kemas_odometer(self, km, tarikh=None):
+        """Naikkan bacaan odometer jika km lebih tinggi daripada bacaan semasa (tidak pernah diturunkan di sini)."""
+        if km is not None and (self.odometer_km is None or km >= self.odometer_km):
+            self.odometer_km = km
+            self.odometer_dikemaskini = tarikh or timezone.localdate(timezone=_zon_malaysia())
+            return True
+        return False
+
+
+def _zon_malaysia():
+    from zoneinfo import ZoneInfo
+    return ZoneInfo('Asia/Kuala_Lumpur')
+
+
+class TetapanKesiagaan(models.Model):
+    """Had kiraan status kesiagaan (satu rekod sahaja, diurus oleh Superuser)."""
+    hari_sah_semakan = models.PositiveSmallIntegerField(default=7)
+    hari_amaran_servis = models.PositiveSmallIntegerField(default=14)
+    km_amaran_servis = models.PositiveIntegerField(default=1000)
+    dikemaskini_pada = models.DateTimeField(auto_now=True)
+    dikemaskini_oleh = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+
+    @classmethod
+    def semasa(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+
+class ItemSemakanKesiagaan(models.Model):
+    """Item senarai semak kesiagaan (boleh diubah oleh Superuser). jenis_kenderaan kosong = semua jenis."""
+    KATEGORI = [('perubatan', 'Peralatan Perubatan'), ('kenderaan', 'Keadaan Kenderaan'), ('keselamatan', 'Keselamatan & Komunikasi')]
+
+    nama = models.CharField(max_length=200)
+    kategori = models.CharField(max_length=20, choices=KATEGORI, default='kenderaan')
+    jenis_kenderaan = models.CharField(max_length=20, choices=AsetKenderaan.JENIS, blank=True)
+    wajib = models.BooleanField(default=True)
+    aktif = models.BooleanField(default=True)
+    susunan = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ['susunan', 'pk']
+
+    def __str__(self):
+        return self.nama
+
+
+class SemakanKesiagaan(models.Model):
+    """Satu semakan kesiagaan. 'keputusan' menyimpan salinan item ketika semakan dibuat (sejarah tidak berubah
+    walaupun senarai item diubah kemudian): [{"item": id, "nama": ..., "kategori": ..., "wajib": bool, "ok": bool}]"""
+    kenderaan = models.ForeignKey(AsetKenderaan, on_delete=models.CASCADE, related_name='semakan')
+    tarikh = models.DateTimeField(default=timezone.now)
+    disemak_oleh = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    odometer_km = models.PositiveIntegerField(null=True, blank=True)
+    keputusan = models.JSONField(default=list)
+    lulus_wajib = models.BooleanField(default=True)
+    bil_gagal = models.PositiveSmallIntegerField(default=0)
+    catatan = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ['-tarikh', '-pk']
+
+    def item_gagal(self, wajib=None):
+        return [i for i in (self.keputusan or []) if not i.get('ok') and (wajib is None or bool(i.get('wajib')) == wajib)]
+
+
+class RekodPenyelenggaraan(models.Model):
+    JENIS = [('berkala', 'Servis Berkala'), ('pembaikan', 'Pembaikan / Kerosakan'), ('tayar', 'Tayar / Bateri'), ('lain', 'Lain-lain')]
+
+    kenderaan = models.ForeignKey(AsetKenderaan, on_delete=models.CASCADE, related_name='rekod_penyelenggaraan')
+    tarikh = models.DateField()
+    jenis = models.CharField(max_length=20, choices=JENIS, default='berkala')
+    odometer_km = models.PositiveIntegerField(null=True, blank=True)
+    kos = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    bengkel = models.CharField(max_length=200, blank=True)
+    butiran = models.TextField(blank=True)
+    fail_invois = models.FileField(upload_to='kenderaan_invois/', blank=True)
+    direkod_oleh = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    direkod_pada = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-tarikh', '-pk']
 
 
 # ─────────────────────────────────────────────────────────────────

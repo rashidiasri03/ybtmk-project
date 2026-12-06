@@ -26,7 +26,10 @@ _PADANAN = {
         'edit_penyampaian_perkhidmatan', 'edit_kewangan_perancangan', 'edit_sistem_digital',
     },
     'tambah_fasiliti': {'tambah_fasiliti'},
-    'aset_kenderaan_list': {'aset_kenderaan_list', 'detail_kenderaan', 'tambah_kenderaan', 'edit_kenderaan'},
+    'aset_kenderaan_list': {'aset_kenderaan_list', 'detail_kenderaan', 'tambah_kenderaan', 'edit_kenderaan',
+                            'semakan_kesiagaan', 'tambah_rekod_penyelenggaraan', 'edit_rekod_penyelenggaraan'},
+    'tugasan_kenderaan': {'tugasan_kenderaan'},
+    'tetapan_kesiagaan': {'tetapan_kesiagaan'},
     'urus_templat': {'urus_templat'},
     'senarai_syarikat_servis': {'senarai_syarikat_servis', 'tambah_syarikat_servis', 'edit_syarikat_servis'},
     'profil_saya': {'profil_saya', 'edit_profil'},
@@ -100,12 +103,15 @@ def bina_menu(user, url_semasa=''):
     if peranan in ('superuser', 'admin', 'jkn'):
         profiling.append(p('tambah_fasiliti', 'Tambah Fasiliti', 'fa-plus-circle'))
     profiling.append(p('aset_kenderaan_list', 'Aset Kenderaan', 'fa-ambulance'))
+    if peranan != 'tm':
+        profiling.append(p('tugasan_kenderaan', 'Tugasan Kenderaan', 'fa-clipboard-check'))
     kumpulan.append(('Profiling', profiling))
 
     if peranan in ('superuser', 'admin'):
         pengurusan = [p('urus_templat', 'Urus Templat', 'fa-file-excel'),
                       p('senarai_syarikat_servis', 'Syarikat Servis Kenderaan', 'fa-tools')]
         if peranan == 'superuser':
+            pengurusan.append(p('tetapan_kesiagaan', 'Tetapan Kesiagaan', 'fa-sliders-h'))
             pengurusan.append(p('django_admin', 'Django Admin', 'fa-shield-alt', url='/admin/'))
         kumpulan.append(('Pengurusan', pengurusan))
 

@@ -2,16 +2,27 @@
 View modul Aset Kenderaan (Fleet Readiness).
 Peraturan akses & kiraan KPI: home/kenderaan.py (satu sumber untuk semua peranan).
 """
+import datetime
+import mimetypes
+import os
+import re
+
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db.models import Count
+from django.db import transaction
+from django.db.models import Count, Sum
+from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from . import kenderaan as kd
-from .forms import AsetKenderaanForm, SyarikatServisForm
+from .forms import (AsetKenderaanForm, ItemSemakanFormSet, RekodPenyelenggaraanForm, SemakanKesiagaanForm,
+                    SyarikatServisForm, TetapanKesiagaanForm)
+from .medan_profiling import padam_fail_lama
 from .menu_utama import peranan_pengguna
-from .models import AsetKenderaan, MaklumatAsas, SyarikatServisKenderaan
+from .models import (AsetKenderaan, ItemSemakanKesiagaan, MaklumatAsas, RekodPenyelenggaraan, SemakanKesiagaan,
+                     SyarikatServisKenderaan, TetapanKesiagaan)
 
 SAIZ_HALAMAN = 50
 
@@ -61,10 +72,26 @@ def _halaman_visual(request, pilihan_pk=None):
         dipilih = senarai.filter(pk=k_id).first() if k_id.isdigit() else None
         dipilih = dipilih or senarai.first()
 
-    senarai = kd.tanda_kebenaran(list(senarai), user)
+    tetapan = TetapanKesiagaan.semasa()
+    semua = kd.lampir_kesiagaan(list(asas_qs), tetapan=tetapan)
+    ikut_pk = {k.pk: k for k in semua}
+    senarai = kd.tanda_kebenaran([ikut_pk[k.pk] for k in senarai if k.pk in ikut_pk], user)
+    sejarah = {}
     if dipilih:
+        dipilih = ikut_pk.get(dipilih.pk, dipilih)
         dipilih.boleh_ubah = kd.boleh_ubah(user, dipilih)
         dipilih.kontrak = kd.status_kontrak(dipilih.syarikat_servis)
+        if not hasattr(dipilih, 'kesiagaan'):
+            kd.lampir_kesiagaan([dipilih], tetapan=tetapan)
+        setahun = kd.hari_ini_malaysia() - datetime.timedelta(days=365)
+        rekod = dipilih.rekod_penyelenggaraan.select_related('direkod_oleh')
+        sejarah = {
+            'semakan': list(dipilih.semakan.select_related('disemak_oleh')[:10]),
+            'rekod': list(rekod[:20]),
+            'bil_rekod': rekod.count(),
+            'kos_setahun': rekod.filter(tarikh__gte=setahun).aggregate(j=Sum('kos'))['j'],
+            'ada_item': bool(kd.item_untuk(dipilih)),
+        }
     lat, lng = _koordinat(dipilih)
 
     konteks = _konteks_asas(request)
@@ -74,6 +101,10 @@ def _halaman_visual(request, pilihan_pk=None):
         'selected_k': dipilih,
         'lat': lat, 'lng': lng,
         'kpi': kd.ringkasan_kpi(asas_qs),
+        'rk': kd.ringkasan_kesiagaan(semua),
+        'tetapan': tetapan,
+        'sejarah': sejarah,
+        'boleh_tetapan': peranan_pengguna(user) == 'superuser',
         'fasiliti_list': (asas_qs.values_list('profil_fasiliti__maklumat_asas__nama_fasiliti', flat=True)
                           .distinct().order_by('profil_fasiliti__maklumat_asas__nama_fasiliti')),
         'carian_semasa': nilai['q'],
@@ -90,9 +121,17 @@ def aset_kenderaan_list(request):
         return _halaman_visual(request)
 
     asas_qs = kd.skop_kenderaan(request.user)
+    tetapan = TetapanKesiagaan.semasa()
+    semua = kd.lampir_kesiagaan(list(asas_qs), tetapan=tetapan)
+    ikut_pk = {k.pk: k for k in semua}
     senarai, nilai = kd.tapis_kenderaan(asas_qs, request.GET)
     senarai = senarai.order_by('profil_fasiliti__maklumat_asas__nama_fasiliti', 'no_pendaftaran')
-    halaman = Paginator(senarai, SAIZ_HALAMAN).get_page(request.GET.get('halaman'))
+    ditapis = [ikut_pk[pk] for pk in senarai.values_list('pk', flat=True) if pk in ikut_pk]
+    tahap = request.GET.get('kesiagaan', '')
+    nilai['kesiagaan'] = tahap if tahap in dict(kd.TAHAP_KESIAGAAN) else ''
+    if nilai['kesiagaan']:
+        ditapis = [k for k in ditapis if k.kesiagaan['tahap'] == nilai['kesiagaan']]
+    halaman = Paginator(ditapis, SAIZ_HALAMAN).get_page(request.GET.get('halaman'))
     halaman.object_list = kd.tanda_kebenaran(list(halaman.object_list), request.user)
 
     parameter = request.GET.copy()
@@ -102,6 +141,8 @@ def aset_kenderaan_list(request):
         'halaman': halaman,
         'jumlah_tapisan': halaman.paginator.count,
         'kpi': kd.ringkasan_kpi(asas_qs),
+        'rk': kd.ringkasan_kesiagaan(semua),
+        'pilihan_kesiagaan': kd.TAHAP_KESIAGAAN,
         'penapis': nilai,
         'ada_penapis': any(nilai.values()),
         'parameter_halaman': parameter.urlencode(),
@@ -130,6 +171,8 @@ def tambah_kenderaan(request):
     if request.method == 'POST' and form.is_valid():
         k = form.save(commit=False)
         k.dikemaskini_oleh = request.user
+        if k.odometer_km is not None:
+            k.odometer_dikemaskini = kd.hari_ini_malaysia()
         k.save()
         messages.success(request, f'Kenderaan {k.no_pendaftaran} berjaya didaftarkan.')
         return redirect('home:detail_kenderaan', pk=k.pk)
@@ -152,6 +195,8 @@ def edit_kenderaan(request, pk):
     if request.method == 'POST' and form.is_valid():
         k = form.save(commit=False)
         k.dikemaskini_oleh = request.user
+        if 'odometer_km' in form.changed_data:
+            k.odometer_dikemaskini = kd.hari_ini_malaysia() if k.odometer_km is not None else None
         k.save()
         messages.success(request, f'Rekod kenderaan {k.no_pendaftaran} berjaya dikemas kini.')
         return redirect('home:detail_kenderaan', pk=k.pk)
@@ -229,3 +274,180 @@ def padam_syarikat_servis(request, pk):
         s.delete()  # kenderaan berkaitan: syarikat_servis -> kosong (SET_NULL), kenderaan TIDAK dipadam
         messages.success(request, f'Syarikat "{nama}" dipadam. {bil} kenderaan kini tanpa syarikat penyelenggaraan.')
     return redirect('home:senarai_syarikat_servis')
+
+
+# ── Semakan kesiagaan, log penyelenggaraan, tugasan, tetapan (Fasa K2) ──
+
+def _kenderaan_boleh_ubah(request, pk):
+    """(kenderaan, None) jika dibenarkan, atau (None, redirect) jika ditolak."""
+    k = get_object_or_404(AsetKenderaan.objects.select_related('profil_fasiliti__maklumat_asas', 'syarikat_servis'), pk=pk)
+    if kd.boleh_ubah(request.user, k):
+        return k, None
+    if peranan_pengguna(request.user) == 'tm':
+        messages.error(request, 'Top Management hanya mempunyai akses baca sahaja.')
+    else:
+        messages.error(request, 'Akses Ditolak: Anda hanya dibenarkan mengemas kini kenderaan fasiliti seliaan anda sahaja.')
+    return None, redirect('home:aset_kenderaan_list')
+
+
+@login_required
+def semakan_kesiagaan(request, pk):
+    k, ditolak = _kenderaan_boleh_ubah(request, pk)
+    if ditolak:
+        return ditolak
+    item = kd.item_untuk(k)
+    if not item:
+        messages.error(request, 'Tiada item senarai semak aktif untuk jenis kenderaan ini. Sila hubungi Superuser.')
+        return redirect('home:detail_kenderaan', pk=k.pk)
+    form = SemakanKesiagaanForm(request.POST or None, kenderaan=k, item=item)
+    if request.method == 'POST' and form.is_valid():
+        keputusan = form.keputusan()
+        with transaction.atomic():
+            semakan = SemakanKesiagaan.objects.create(
+                kenderaan=k, disemak_oleh=request.user, odometer_km=form.cleaned_data.get('odometer_km'),
+                keputusan=keputusan, lulus_wajib=all(i['ok'] for i in keputusan if i['wajib']),
+                bil_gagal=sum(1 for i in keputusan if not i['ok']), catatan=(form.cleaned_data.get('catatan') or '').strip())
+            if k.kemas_odometer(semakan.odometer_km):
+                k.dikemaskini_oleh = request.user
+                k.save(update_fields=['odometer_km', 'odometer_dikemaskini', 'dikemaskini_oleh'])
+        hasil = kd.kira_kesiagaan(k, semakan, TetapanKesiagaan.semasa())
+        if not semakan.lulus_wajib:
+            messages.error(request, f'Semakan disimpan. {len(semakan.item_gagal(wajib=True))} item WAJIB gagal - '
+                                    'kenderaan ini kini TIDAK SIAGA sehingga semakan baharu lulus.')
+        else:
+            messages.success(request, f'Semakan disimpan. Status kesiagaan: {hasil["label"]}.')
+        return redirect('home:detail_kenderaan', pk=k.pk)
+    konteks = _konteks_asas(request)
+    kategori = dict(ItemSemakanKesiagaan.KATEGORI)
+    kumpulan = {}
+    for i, medan in form.baris_item():
+        kumpulan.setdefault(kategori.get(i.kategori, i.kategori), []).append((i, medan))
+    konteks.update({'k': k, 'form': form, 'kumpulan_item': list(kumpulan.items()),
+                    'semakan_lepas': k.semakan.select_related('disemak_oleh').first()})
+    return render(request, 'home/semakan_kesiagaan.html', konteks)
+
+
+def _gunakan_rekod_pada_kenderaan(k, rekod, data, user):
+    """Kemas kini kenderaan dari rekod penyelenggaraan (odometer, servis terakhir/seterusnya, status)."""
+    ubah = False
+    if k.kemas_odometer(rekod.odometer_km, rekod.tarikh):
+        ubah = True
+    if rekod.jenis == 'berkala' and (k.tarikh_servis_terakhir is None or rekod.tarikh >= k.tarikh_servis_terakhir):
+        k.tarikh_servis_terakhir = rekod.tarikh
+        ubah = True
+    if data.get('tarikh_servis_seterusnya'):
+        k.tarikh_servis_seterusnya = data['tarikh_servis_seterusnya']
+        ubah = True
+    if data.get('km_servis_seterusnya') is not None:
+        k.km_servis_seterusnya = data['km_servis_seterusnya']
+        ubah = True
+    if data.get('kembali_beroperasi') and k.status in ('servis', 'rosak'):
+        k.status = 'aktif'
+        ubah = True
+    if ubah:
+        k.dikemaskini_oleh = user
+        k.save()
+    return ubah
+
+
+@login_required
+def rekod_penyelenggaraan(request, pk, rekod_pk=None):
+    """Tambah (rekod_pk kosong) atau kemas kini rekod penyelenggaraan."""
+    k, ditolak = _kenderaan_boleh_ubah(request, pk)
+    if ditolak:
+        return ditolak
+    rekod = get_object_or_404(RekodPenyelenggaraan, pk=rekod_pk, kenderaan=k) if rekod_pk else None
+    awal = {} if rekod else {'tarikh': kd.hari_ini_malaysia(), 'odometer_km': k.odometer_km,
+                             'bengkel': k.syarikat_servis.nama_syarikat if k.syarikat_servis else ''}
+    fail_asal = (rekod.fail_invois.storage, rekod.fail_invois.name) if rekod and rekod.fail_invois else None
+    form = RekodPenyelenggaraanForm(request.POST or None, request.FILES or None, instance=rekod, initial=awal)
+    if request.method == 'POST' and form.is_valid():
+        with transaction.atomic():
+            r = form.save(commit=False)
+            r.kenderaan = k
+            if not rekod:
+                r.direkod_oleh = request.user
+            r.save()
+            _gunakan_rekod_pada_kenderaan(k, r, form.cleaned_data, request.user)
+        if fail_asal and fail_asal[1] != (r.fail_invois.name if r.fail_invois else ''):
+            padam_fail_lama([fail_asal])  # invois lama diganti / dibuang
+        messages.success(request, f'Rekod {r.get_jenis_display().lower()} {"dikemas kini" if rekod else "disimpan"}.')
+        return redirect('home:detail_kenderaan', pk=k.pk)
+    konteks = _konteks_asas(request)
+    konteks.update({'k': k, 'form': form, 'rekod': rekod})
+    return render(request, 'home/form_penyelenggaraan.html', konteks)
+
+
+@login_required
+def padam_rekod_penyelenggaraan(request, rekod_pk):
+    r = get_object_or_404(RekodPenyelenggaraan.objects.select_related('kenderaan'), pk=rekod_pk)
+    if not kd.boleh_padam(request.user):
+        messages.error(request, 'Hanya Superuser boleh memadam rekod penyelenggaraan. Rekod yang salah boleh dikemas kini.')
+        return redirect('home:detail_kenderaan', pk=r.kenderaan_id)
+    if request.method == 'POST':
+        fail = [(r.fail_invois.storage, r.fail_invois.name)] if r.fail_invois else []
+        r.delete()
+        padam_fail_lama(fail)
+        messages.success(request, 'Rekod penyelenggaraan dipadam.')
+    return redirect('home:detail_kenderaan', pk=r.kenderaan_id)
+
+
+@login_required
+def invois_penyelenggaraan(request, rekod_pk):
+    """Buka invois - sesiapa yang boleh melihat kenderaan itu (termasuk TM)."""
+    r = get_object_or_404(RekodPenyelenggaraan, pk=rekod_pk)
+    if not kd.skop_kenderaan(request.user).filter(pk=r.kenderaan_id).exists():
+        messages.error(request, 'Akses Ditolak.')
+        return redirect('home:aset_kenderaan_list')
+    f = r.fail_invois
+    try:
+        wujud = bool(f and f.name) and f.storage.exists(f.name)
+    except Exception:
+        wujud = False
+    if not wujud:
+        return HttpResponse('<div style="font-family:sans-serif;max-width:520px;margin:60px auto;text-align:center">'
+                            '<h2>Fail tidak dijumpai</h2><p>Sila muat naik semula invois melalui rekod penyelenggaraan.</p>'
+                            '<p><a href="javascript:history.back()">&larr; Kembali</a></p></div>', status=404)
+    nama = re.sub(r'[^\w.\- ]+', '_', os.path.basename(f.name))
+    muat_turun = request.GET.get('muat_turun') == '1'
+    if getattr(settings, 'GUNA_R2', False):
+        parameter = {'ResponseContentDisposition': f'{"attachment" if muat_turun else "inline"}; filename="{nama}"'}
+        jenis_mime = mimetypes.guess_type(nama)[0]
+        if jenis_mime and not muat_turun:
+            parameter['ResponseContentType'] = jenis_mime
+        return redirect(f.storage.url(f.name, parameters=parameter))
+    return FileResponse(f.open('rb'), as_attachment=muat_turun, filename=nama)
+
+
+@login_required
+def tugasan_kenderaan(request):
+    """Senarai kenderaan yang memerlukan tindakan (dalam skop pengguna), paling kritikal dahulu."""
+    tetapan = TetapanKesiagaan.semasa()
+    semua = kd.lampir_kesiagaan(list(kd.skop_kenderaan(request.user)), tetapan=tetapan)
+    perlu = kd.susun_ikut_keutamaan([k for k in semua if k.kesiagaan['tahap'] in ('tidak_siaga', 'tindakan')])
+    kd.tanda_kebenaran(perlu, request.user)
+    konteks = _konteks_asas(request)
+    konteks.update({'tugasan': perlu, 'rk': kd.ringkasan_kesiagaan(semua), 'tetapan': tetapan,
+                    'boleh_tetapan': peranan_pengguna(request.user) == 'superuser'})
+    return render(request, 'home/tugasan_kenderaan.html', konteks)
+
+
+@login_required
+def tetapan_kesiagaan(request):
+    if peranan_pengguna(request.user) != 'superuser':
+        messages.error(request, 'Tetapan Kesiagaan untuk Superuser sahaja.')
+        return redirect('home:aset_kenderaan_list')
+    tetapan = TetapanKesiagaan.semasa()
+    form = TetapanKesiagaanForm(request.POST or None, instance=tetapan, prefix='had')
+    formset = ItemSemakanFormSet(request.POST or None, queryset=ItemSemakanKesiagaan.objects.all(), prefix='item')
+    if request.method == 'POST' and form.is_valid() and formset.is_valid():
+        with transaction.atomic():
+            t = form.save(commit=False)
+            t.dikemaskini_oleh = request.user
+            t.save()
+            formset.save()
+        messages.success(request, 'Tetapan kesiagaan disimpan. Status semua kenderaan dikira semula mengikut tetapan baharu.')
+        return redirect('home:tetapan_kesiagaan')
+    konteks = _konteks_asas(request)
+    konteks.update({'form': form, 'formset': formset, 'tetapan': tetapan})
+    return render(request, 'home/tetapan_kesiagaan.html', konteks)

@@ -376,11 +376,15 @@ def _bina_item(fp, obj, item, nama_pautan):
         hasil['ada'] = bool(nama)
 
     elif jenis == 'kenderaan':
-        hasil['lajur'] = ['Jenis', 'Model', 'No. Pendaftaran', 'Tahun Diterima', 'Status']
+        from .kenderaan import lampir_kesiagaan  # import lewat: elak import berpusing
+        hasil['lajur'] = ['Jenis', 'Model', 'No. Pendaftaran', 'Tahun Diterima', 'Status', 'Kesiagaan']
+        senarai = lampir_kesiagaan(list(fp.senarai_kenderaan.select_related('syarikat_servis')
+                                        .order_by('jenis_kenderaan', 'no_pendaftaran'))) if fp.pk else []
         hasil['baris'] = [
-            [k.get_jenis_kenderaan_display(), k.model_kenderaan, k.no_pendaftaran, str(k.tahun_diterima), k.get_status_display()]
-            for k in fp.senarai_kenderaan.all().order_by('jenis_kenderaan', 'no_pendaftaran')
-        ] if fp.pk else []
+            [k.get_jenis_kenderaan_display(), k.model_kenderaan, k.no_pendaftaran, str(k.tahun_diterima), k.get_status_display(),
+             k.kesiagaan['label']]
+            for k in senarai
+        ]
         hasil['ada'] = bool(hasil['baris'])
 
     return hasil
