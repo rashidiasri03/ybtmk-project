@@ -1,0 +1,11 @@
+{% comment %}Syarikat penyelenggaraan + status kontrak. Guna: {% include 'home/_kontrak_kenderaan.html' with k=kenderaan %} (k.kontrak dari kenderaan.tanda_kebenaran){% endcomment %}
+{% if k.syarikat_servis %}
+<p class="font-bold text-slate-700 leading-tight">{{ k.syarikat_servis.nama_syarikat }}</p>
+<p class="text-[10px] mt-0.5 {% if k.kontrak == 'tamat' %}text-red-600 font-bold{% elif k.kontrak == 'hampir_tamat' %}text-amber-600 font-bold{% else %}text-slate-400{% endif %}">
+    {% if k.kontrak == 'tamat' %}<i class="fas fa-times-circle"></i> Kontrak tamat {{ k.syarikat_servis.tarikh_tamat|date:"d/m/Y" }}
+    {% elif k.kontrak == 'hampir_tamat' %}<i class="fas fa-hourglass-half"></i> Tamat {{ k.syarikat_servis.tarikh_tamat|date:"d/m/Y" }}
+    {% else %}Kontrak hingga {{ k.syarikat_servis.tarikh_tamat|date:"d/m/Y" }}{% endif %}
+</p>
+{% else %}
+<span class="text-[10px] text-slate-400 italic">Belum dilantik</span>
+{% endif %}

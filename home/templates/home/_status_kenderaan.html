@@ -1,0 +1,5 @@
+{% comment %}Lencana status operasi kenderaan. Guna: {% include 'home/_status_kenderaan.html' with k=kenderaan %}{% endcomment %}
+{% if k.status == 'aktif' %}<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-green-50 text-green-700 border border-green-200 whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-green-500"></span> BEROPERASI</span>
+{% elif k.status == 'servis' %}<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap"><i class="fas fa-tools text-[9px]"></i> DALAM PENYELENGGARAAN</span>
+{% elif k.status == 'rosak' %}<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-red-50 text-red-700 border border-red-200 whitespace-nowrap"><i class="fas fa-exclamation-triangle text-[9px]"></i> ROSAK</span>
+{% else %}<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500 border border-slate-200 whitespace-nowrap"><i class="fas fa-archive text-[9px]"></i> LUPUS</span>{% endif %}

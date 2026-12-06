@@ -1,6 +1,7 @@
 import datetime
 from django.db import models
 from django.contrib.auth.models import User
+from django.utils import timezone
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 
@@ -386,8 +387,9 @@ class SyarikatServisKenderaan(models.Model):
 
 class AsetKenderaan(models.Model):
     JENIS = [('kereta', 'Kereta'), ('van', 'Van'), ('ambulan', 'Ambulan'), ('bas', 'Bas'), ('lori', 'Lori')]
-    STATUS = [('aktif', 'Aktif'), ('rosak', 'Rosak'), ('lupus', 'Lupus')]
-    
+    # Kod 'aktif'/'rosak'/'lupus' dikekalkan supaya data sedia ada tidak berubah; 'servis' ditambah (Fasa K1)
+    STATUS = [('aktif', 'Beroperasi'), ('servis', 'Dalam Penyelenggaraan'), ('rosak', 'Rosak'), ('lupus', 'Lupus')]
+
     profil_fasiliti = models.ForeignKey(FacilityProfile, on_delete=models.CASCADE, related_name='senarai_kenderaan')
     jenis_kenderaan = models.CharField(max_length=20, choices=JENIS)
     model_kenderaan = models.CharField(max_length=150)
@@ -396,9 +398,22 @@ class AsetKenderaan(models.Model):
     tahun_diterima = models.IntegerField()
     status = models.CharField(max_length=20, choices=STATUS, default='aktif')
     syarikat_servis = models.ForeignKey(SyarikatServisKenderaan, on_delete=models.SET_NULL, null=True, blank=True, related_name='kenderaan_diselenggara')
-    
+
+    # Jejak audit: rekod sedia ada kekal kosong (tidak diketahui) sehingga dikemas kini selepas ini
+    dikemaskini_pada = models.DateTimeField(null=True, blank=True, editable=False)
+    dikemaskini_oleh = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, editable=False, related_name='+')
+
+    def save(self, *args, **kwargs):
+        self.dikemaskini_pada = timezone.now()
+        if kwargs.get('update_fields') is not None:
+            kwargs['update_fields'] = set(kwargs['update_fields']) | {'dikemaskini_pada'}
+        super().save(*args, **kwargs)
+
     @property
-    def umur_kenderaan(self): return datetime.date.today().year - self.tahun_diterima
+    def umur_kenderaan(self): return max(datetime.date.today().year - self.tahun_diterima, 0)
+
+    def __str__(self):
+        return f'{self.no_pendaftaran} ({self.get_jenis_kenderaan_display()})'
 
 
 # ─────────────────────────────────────────────────────────────────

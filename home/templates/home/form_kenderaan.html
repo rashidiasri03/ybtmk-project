@@ -26,7 +26,7 @@
                 </a>
                 <div>
                     <h1 class="text-xl font-bold text-slate-800">{% if mode == 'edit' %}Kemaskini{% else %}Daftar{% endif %} Kenderaan</h1>
-                    <p class="text-slate-400 text-xs mt-0.5">Sila isi maklumat operasi dan pendaftaran aset</p>
+                    <p class="text-slate-400 text-xs mt-0.5">{% if mode == 'edit' %}{{ kenderaan.no_pendaftaran }} · {{ kenderaan.profil_fasiliti.maklumat_asas.nama_fasiliti }}{% else %}Sila isi maklumat operasi dan pendaftaran aset{% endif %}</p>
                 </div>
             </div>
             
@@ -35,7 +35,7 @@
                 <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-purple-600 to-blue-600 flex items-center justify-center text-white font-bold text-sm">{{ request.user.username|first|upper }}</div>
                 <div class="pl-1 pr-2 hidden sm:block">
                     <p class="text-xs font-semibold text-slate-700 leading-tight max-w-[120px] truncate">{{ request.user.get_full_name|default:request.user.username }}</p>
-                    <p class="text-[11px] text-purple-500 font-semibold leading-tight">{% if request.user.is_superuser %}Superadmin{% else %}Pengguna{% endif %}</p>
+                    <p class="text-[11px] text-purple-500 font-semibold leading-tight">{{ label_peranan }}</p>
                 </div>
             </div>
         </header>
@@ -46,6 +46,15 @@
                 <!-- Borang Utama -->
                 <form method="post" action="">
                     {% csrf_token %}
+                    {% if form.non_field_errors %}
+                    <div class="mb-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3">{{ form.non_field_errors|join:" " }}</div>
+                    {% endif %}
+                    {% if form.errors %}
+                    <div class="mb-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3"><i class="fas fa-exclamation-circle mr-1"></i> Rekod belum disimpan. Sila semak medan bertanda merah.</div>
+                    {% endif %}
+                    {% if form.fields.profil_fasiliti.queryset|length == 0 %}
+                    <div class="mb-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm px-4 py-3">Tiada fasiliti yang boleh dipilih untuk akaun anda. Sila hubungi Admin untuk peruntukan fasiliti.</div>
+                    {% endif %}
                     
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
                         {% for field in form %}
@@ -56,7 +65,10 @@
                                 <p class="text-xs text-red-500 mt-1 font-semibold"><i class="fas fa-exclamation-circle"></i> {{ field.errors.0 }}</p>
                             {% endif %}
                             {% if field.help_text %}
-                                <p class="text-xs text-slate-400 mt-1">{{ field.help_text }}</p>
+                                <p class="text-[11px] text-slate-400 mt-1">{{ field.help_text }}</p>
+                            {% endif %}
+                            {% if field.name == 'syarikat_servis' and boleh_urus_syarikat %}
+                                <a href="{% url 'home:senarai_syarikat_servis' %}" target="_blank" rel="noopener" class="text-[11px] font-semibold text-blue-600 hover:text-blue-800 mt-1 inline-block"><i class="fas fa-external-link-alt text-[9px]"></i> Urus senarai syarikat servis</a>
                             {% endif %}
                         </div>
                         {% endfor %}
@@ -72,8 +84,8 @@
                     </div>
                 </form>
                 
-                {% if mode == 'edit' %}
-                <!-- Seksyen Padam (Khas untuk Edit) -->
+                {% if mode == 'edit' and boleh_padam %}
+                <!-- Seksyen Padam (Superuser sahaja; pengguna lain tukar status ke Lupus) -->
                 <div class="mt-8 pt-8 border-t border-red-50">
                     <form method="post" action="{% url 'home:padam_kenderaan' kenderaan.pk %}" onsubmit="return confirm('Adakah anda pasti mahu memadam kenderaan ini secara kekal?');">
                         {% csrf_token %}

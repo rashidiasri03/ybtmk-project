@@ -28,6 +28,7 @@ _PADANAN = {
     'tambah_fasiliti': {'tambah_fasiliti'},
     'aset_kenderaan_list': {'aset_kenderaan_list', 'detail_kenderaan', 'tambah_kenderaan', 'edit_kenderaan'},
     'urus_templat': {'urus_templat'},
+    'senarai_syarikat_servis': {'senarai_syarikat_servis', 'tambah_syarikat_servis', 'edit_syarikat_servis'},
     'profil_saya': {'profil_saya', 'edit_profil'},
 }
 
@@ -102,7 +103,8 @@ def bina_menu(user, url_semasa=''):
     kumpulan.append(('Profiling', profiling))
 
     if peranan in ('superuser', 'admin'):
-        pengurusan = [p('urus_templat', 'Urus Templat', 'fa-file-excel')]
+        pengurusan = [p('urus_templat', 'Urus Templat', 'fa-file-excel'),
+                      p('senarai_syarikat_servis', 'Syarikat Servis Kenderaan', 'fa-tools')]
         if peranan == 'superuser':
             pengurusan.append(p('django_admin', 'Django Admin', 'fa-shield-alt', url='/admin/'))
         kumpulan.append(('Pengurusan', pengurusan))

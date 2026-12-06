@@ -74,12 +74,34 @@
         {% endif %}
 
         <main class="flex-1 p-6 w-full flex flex-col gap-6 {% if not is_tm %}ml-64{% endif %} pb-12">
-            
+
+            <!-- Tajuk, ringkasan & tindakan (angka dari pangkalan data) -->
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div>
+                    <h1 class="text-xl font-extrabold text-slate-800">Aset Kenderaan</h1>
+                    <p class="text-xs text-slate-500 mt-0.5">
+                        {% if is_admin or is_tm %}Semua fasiliti{% else %}Fasiliti seliaan anda{% endif %} ·
+                        <b>{{ kpi.jumlah }}</b> kenderaan operasi ({{ kpi.beroperasi }} beroperasi, {{ kpi.servis }} dalam penyelenggaraan, {{ kpi.rosak }} rosak){% if kpi.lupus %} · {{ kpi.lupus }} lupus{% endif %}
+                        {% if kpi.ambulan %} · Ambulans beroperasi <b>{{ kpi.kadar_ambulan }}%</b> ({{ kpi.ambulan_beroperasi }}/{{ kpi.ambulan }}){% endif %}
+                    </p>
+                </div>
+                <div class="flex items-center gap-2">
+                    {% if is_admin %}<a href="{% url 'home:aset_kenderaan_list' %}" class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:bg-slate-50"><i class="fas fa-table mr-1.5 text-slate-400"></i>Jadual Penuh</a>{% endif %}
+                    {% if boleh_tambah %}<a href="{% url 'home:tambah_kenderaan' %}" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-lg shadow-blue-600/20"><i class="fas fa-plus mr-1.5"></i>Daftar Kenderaan</a>{% endif %}
+                </div>
+            </div>
+
+            {% for msg in messages %}
+            <div class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium {% if msg.tags == 'success' %}bg-green-50 border border-green-200 text-green-700{% else %}bg-red-50 border border-red-200 text-red-700{% endif %}">
+                <i class="fas {% if msg.tags == 'success' %}fa-check-circle{% else %}fa-exclamation-circle{% endif %}"></i> {{ msg }}
+            </div>
+            {% endfor %}
+
             {% if not selected_k %}
             <div class="bg-white rounded-xl p-10 text-center shadow-sm border border-slate-200">
                 <i class="fas fa-truck-loading text-4xl text-slate-300 mb-3"></i>
-                <h2 class="text-lg font-bold text-slate-600">Tiada Rekod Kenderaan</h2>
-                <p class="text-sm text-slate-400">Sila pastikan fasiliti anda telah mendaftarkan aset.</p>
+                <h2 class="text-lg font-bold text-slate-600">{% if carian_semasa or fasiliti_semasa %}Tiada kenderaan sepadan dengan carian{% else %}Tiada Rekod Kenderaan{% endif %}</h2>
+                <p class="text-sm text-slate-400">{% if carian_semasa or fasiliti_semasa %}<a class="text-blue-600 font-semibold" href="{% url 'home:aset_kenderaan_list' %}">Set semula carian</a>{% elif boleh_tambah %}Daftarkan kenderaan fasiliti anda melalui butang "Daftar Kenderaan".{% else %}Belum ada kenderaan didaftarkan untuk fasiliti dalam skop anda.{% endif %}</p>
             </div>
             {% else %}
 
@@ -91,11 +113,7 @@
                     <div class="border-b border-slate-200/60 pb-4 mb-4">
                         <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Identiti Utama</p>
                         <h2 class="text-2xl font-black text-slate-800 tracking-tight leading-none mb-2">{{ selected_k.no_pendaftaran }}</h2>
-                        <span class="inline-block px-2.5 py-1 rounded bg-slate-100 border border-slate-200 text-slate-700 text-[9px] font-extrabold uppercase tracking-wider">
-                            {% if selected_k.status == 'aktif' %}<i class="fas fa-circle text-green-500 mr-1"></i> Beroperasi
-                            {% elif selected_k.status == 'rosak' %}<i class="fas fa-wrench text-red-500 mr-1"></i> Diselenggara
-                            {% else %}<i class="fas fa-archive text-slate-500 mr-1"></i> Lupus{% endif %}
-                        </span>
+                        {% include 'home/_status_kenderaan.html' with k=selected_k %}
                     </div>
                     <div>
                         <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">No. Enjin / Chasis</p>
@@ -106,12 +124,19 @@
                 <!-- HUD Kanan: Maklumat Lokasi & Usia -->
                 <div class="absolute top-8 right-8 z-20 w-72 bg-white/80 backdrop-blur-md border border-slate-200/60 p-5 rounded-xl shadow-sm text-right">
                     <div class="border-b border-slate-200/60 pb-4 mb-4">
-                        <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Lokasi Semasa (Base)</p>
-                        <p class="text-base font-extrabold text-slate-800 leading-tight">{{ selected_k.profil_fasiliti.maklumat_asas.nama_fasiliti }}</p>
+                        <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Pangkalan (Fasiliti)</p>
+                        <p class="text-base font-extrabold text-slate-800 leading-tight">{{ selected_k.profil_fasiliti.maklumat_asas.nama_fasiliti|default:"—" }}</p>
+                        <p class="text-[10px] text-slate-500 mt-0.5">{{ selected_k.profil_fasiliti.maklumat_asas.daerah|default:"" }}{% if selected_k.profil_fasiliti.maklumat_asas.negeri %}, {{ selected_k.profil_fasiliti.maklumat_asas.get_negeri_display }}{% endif %}</p>
                     </div>
                     <div>
-                        <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Usia Aset Berdaftar</p>
-                        <p class="text-sm font-bold text-slate-700">{{ selected_k.umur_kenderaan }} Tahun <span class="text-[10px] text-slate-500 font-medium">(Mula rekod {{ selected_k.tahun_diterima }})</span></p>
+                        <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Dikemas Kini</p>
+                        {% if selected_k.dikemaskini_pada %}
+                        <p class="text-sm font-bold text-slate-700" title="{{ selected_k.dikemaskini_pada|date:'d/m/Y H:i' }}">{{ selected_k.dikemaskini_pada|timesince }} lalu</p>
+                        <p class="text-[10px] text-slate-500">oleh {{ selected_k.dikemaskini_oleh.get_full_name|default:selected_k.dikemaskini_oleh.username|default:"—" }}</p>
+                        {% else %}
+                        <p class="text-xs font-semibold text-slate-400 italic">Belum direkod (sebelum jejak audit diaktifkan)</p>
+                        {% endif %}
+                        {% if selected_k.boleh_ubah %}<a href="{% url 'home:edit_kenderaan' selected_k.pk %}" class="inline-flex items-center gap-1.5 mt-3 text-[11px] font-bold text-blue-600 hover:text-blue-800"><i class="fas fa-pen text-[10px]"></i> Kemas kini rekod</a>{% endif %}
                     </div>
                 </div>
 
@@ -119,96 +144,38 @@
                 <div class="vehicle-graphic flex flex-col items-center justify-center relative z-10 w-full max-w-4xl mt-6">
                     
                     {% if selected_k.jenis_kenderaan == 'ambulan' %}
-                        <!-- GAMBAR AMBULAN -->
-                        <img src="{% static 'home/images/ambulan-kkm-tp.png' %}" alt="Ambulan KKM" class="h-[220px] object-contain drop-shadow-xl z-20 mix-blend-multiply" onerror="this.src='https://via.placeholder.com/600x300?text=Ambulan+KKM'">
-                        
-                        <!-- Panel Spesifikasi Ambulan (Bawah Gambar) -->
-                        <div class="mt-6 flex items-center justify-center gap-6 bg-white border border-slate-200 px-6 py-4 rounded-xl shadow-sm w-full max-w-2xl">
-                            <div class="flex-1 flex flex-col items-center text-center">
-                                <i class="fas fa-lungs text-xl text-violet-500 mb-1.5 bg-violet-50 p-2 rounded-lg"></i>
-                                <p class="text-[9px] font-black text-slate-400 uppercase tracking-wide">Bekalan Oksigen</p>
-                                <p class="text-xs font-bold text-slate-700 mt-0.5">{{ selected_k.profil_fasiliti.k_perkhidmatan.keperluan_oksigen|default:"Tersedia" }}</p>
-                            </div>
-                            <div class="w-px h-12 bg-slate-100"></div>
-                            <div class="flex-1 flex flex-col items-center text-center">
-                                <i class="fas fa-medkit text-xl text-blue-500 mb-1.5 bg-blue-50 p-2 rounded-lg"></i>
-                                <p class="text-[9px] font-black text-slate-400 uppercase tracking-wide">Kelengkapan Medikal</p>
-                                <p class="text-xs font-bold text-slate-700 mt-0.5">Mencukupi</p>
-                            </div>
-                            <div class="w-px h-12 bg-slate-100"></div>
-                            <div class="flex-1 flex flex-col items-center text-center">
-                                <i class="fas fa-heartbeat text-xl text-emerald-500 mb-1.5 bg-emerald-50 p-2 rounded-lg"></i>
-                                <p class="text-[9px] font-black text-slate-400 uppercase tracking-wide">Keadaan Fizikal</p>
-                                <p class="text-xs font-bold text-slate-700 mt-0.5">{{ selected_k.profil_fasiliti.k_aset.keadaan_ambulans|default:"Memuaskan"|truncatechars:15 }}</p>
-                            </div>
-                        </div>
-
+                        <img src="{% static 'home/images/ambulan-kkm-tp.png' %}" alt="Ambulans" class="h-[220px] object-contain drop-shadow-xl z-20 mix-blend-multiply">
                     {% elif selected_k.jenis_kenderaan == 'van' %}
-                        <!-- GAMBAR VAN -->
-                        <img src="{% static 'home/images/van-kkm-tp.png' %}" alt="Van KKM" class="h-[220px] object-contain drop-shadow-xl z-20" onerror="this.src='https://via.placeholder.com/600x300?text=Van+KKM'">
-                        
-                        <div class="mt-6 flex items-center justify-center gap-8 bg-white border border-slate-200 px-8 py-4 rounded-xl shadow-sm">
-                            <div class="text-center">
-                                <p class="text-[9px] font-black text-slate-400 uppercase tracking-wider mb-1">Kapasiti Muatan</p>
-                                <p class="text-sm font-bold text-slate-700">Standard / Kargo Kecil</p>
-                            </div>
-                            <div class="w-px h-8 bg-slate-200"></div>
-                            <div class="text-center">
-                                <p class="text-[9px] font-black text-slate-400 uppercase tracking-wider mb-1">Fungsi Kegunaan</p>
-                                <p class="text-sm font-bold text-slate-700">Utiliti & Operasi Klinik</p>
-                            </div>
-                        </div>
-
+                        <img src="{% static 'home/images/van-kkm-tp.png' %}" alt="Van" class="h-[220px] object-contain drop-shadow-xl z-20">
                     {% elif selected_k.jenis_kenderaan == 'bas' %}
-                        <!-- GAMBAR BAS -->
-                        <img src="{% static 'home/images/bas-kkm-tp.png' %}" alt="Bas KKM" class="h-[200px] object-contain drop-shadow-xl z-20" onerror="this.src='https://via.placeholder.com/600x300?text=Bas+KKM'">
-                        
-                        <div class="mt-8 flex items-center justify-center gap-8 bg-white border border-slate-200 px-8 py-4 rounded-xl shadow-sm">
-                            <div class="text-center">
-                                <p class="text-[9px] font-black text-slate-400 uppercase tracking-wider mb-1">Kapasiti Penumpang</p>
-                                <p class="text-sm font-bold text-slate-700">Skala Besar (Kumpulan)</p>
-                            </div>
-                            <div class="w-px h-8 bg-slate-200"></div>
-                            <div class="text-center">
-                                <p class="text-[9px] font-black text-slate-400 uppercase tracking-wider mb-1">Fungsi Kegunaan</p>
-                                <p class="text-sm font-bold text-slate-700">Perubatan Bergerak / Logistik</p>
-                            </div>
-                        </div>
-
+                        <img src="{% static 'home/images/bas-kkm-tp.png' %}" alt="Bas" class="h-[200px] object-contain drop-shadow-xl z-20">
                     {% elif selected_k.jenis_kenderaan == 'lori' %}
-                        <!-- GAMBAR LORI (Fallback ikon jika tiada gambar lori) -->
-                        <div class="text-center py-6">
-                            <i class="fas fa-truck-moving text-[120px] text-slate-700 drop-shadow-md"></i>
-                        </div>
-                        
-                        <div class="mt-6 flex items-center justify-center gap-8 bg-white border border-slate-200 px-8 py-4 rounded-xl shadow-sm z-20">
-                            <div class="text-center">
-                                <p class="text-[9px] font-black text-slate-400 uppercase tracking-wider mb-1">Kapasiti Kargo</p>
-                                <p class="text-sm font-bold text-slate-700">Muatan Tinggi (Heavy Duty)</p>
-                            </div>
-                            <div class="w-px h-8 bg-slate-200"></div>
-                            <div class="text-center">
-                                <p class="text-[9px] font-black text-slate-400 uppercase tracking-wider mb-1">Fungsi Kegunaan</p>
-                                <p class="text-sm font-bold text-slate-700">Logistik Perubatan Besar</p>
-                            </div>
-                        </div>
-
+                        <div class="text-center py-6"><i class="fas fa-truck-moving text-[120px] text-slate-700 drop-shadow-md"></i></div>
                     {% else %}
-                        <!-- GAMBAR KERETA -->
-                        <img src="{% static 'home/images/kereta-kkm-tp.png' %}" alt="Kereta KKM" class="h-[180px] object-contain drop-shadow-xl z-20" onerror="this.src='https://via.placeholder.com/600x300?text=Kereta+KKM'">
-                        
-                        <div class="mt-8 flex items-center justify-center gap-8 bg-white border border-slate-200 px-8 py-4 rounded-xl shadow-sm">
-                            <div class="text-center">
-                                <p class="text-[9px] font-black text-slate-400 uppercase tracking-wider mb-1">Kapasiti</p>
-                                <p class="text-sm font-bold text-slate-700">Kenderaan Ringan (Standard)</p>
-                            </div>
-                            <div class="w-px h-8 bg-slate-200"></div>
-                            <div class="text-center">
-                                <p class="text-[9px] font-black text-slate-400 uppercase tracking-wider mb-1">Fungsi Kegunaan</p>
-                                <p class="text-sm font-bold text-slate-700">Kenderaan Tugas Am / Penumpang</p>
-                            </div>
-                        </div>
+                        <img src="{% static 'home/images/kereta-kkm-tp.png' %}" alt="Kereta" class="h-[180px] object-contain drop-shadow-xl z-20">
                     {% endif %}
+
+                    <!-- Maklumat kenderaan ini sahaja (dari rekod yang diisi) -->
+                    <div class="mt-6 grid grid-cols-2 md:grid-cols-4 gap-0 bg-white border border-slate-200 rounded-xl shadow-sm w-full max-w-3xl divide-x divide-slate-100">
+                        <div class="px-4 py-3 text-center">
+                            <p class="text-[9px] font-black text-slate-400 uppercase tracking-wide">Jenis &amp; Model</p>
+                            <p class="text-xs font-bold text-slate-700 mt-0.5">{{ selected_k.get_jenis_kenderaan_display }}</p>
+                            <p class="text-[11px] text-slate-500">{{ selected_k.model_kenderaan|default:"Belum diisi" }}</p>
+                        </div>
+                        <div class="px-4 py-3 text-center">
+                            <p class="text-[9px] font-black text-slate-400 uppercase tracking-wide">Usia Aset</p>
+                            <p class="text-xs font-bold text-slate-700 mt-0.5">{{ selected_k.umur_kenderaan }} tahun</p>
+                            <p class="text-[11px] text-slate-500">Diterima {{ selected_k.tahun_diterima }}</p>
+                        </div>
+                        <div class="px-4 py-3 text-center">
+                            <p class="text-[9px] font-black text-slate-400 uppercase tracking-wide">Syarikat Penyelenggaraan</p>
+                            {% include 'home/_kontrak_kenderaan.html' with k=selected_k %}
+                        </div>
+                        <div class="px-4 py-3 text-center">
+                            <p class="text-[9px] font-black text-slate-400 uppercase tracking-wide">Status Operasi</p>
+                            <div class="mt-1">{% include 'home/_status_kenderaan.html' with k=selected_k %}</div>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -218,12 +185,20 @@
                 <!-- Peta Lokasi (Kiri) -->
                 <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col h-[450px]">
                     <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
-                        <h3 class="text-xs font-extrabold text-slate-700 uppercase tracking-wider"><i class="fas fa-location-arrow text-emerald-500 mr-2"></i> Koordinat Peta</h3>
+                        <h3 class="text-xs font-extrabold text-slate-700 uppercase tracking-wider"><i class="fas fa-location-arrow text-emerald-500 mr-2"></i> Lokasi Pangkalan</h3>
                     </div>
+                    {% if lat is not None and lng is not None %}
                     <div id="map" class="flex-1 w-full bg-slate-100 relative"></div>
+                    {% else %}
+                    <div class="flex-1 w-full bg-slate-50 flex flex-col items-center justify-center text-center px-6">
+                        <i class="fas fa-map-marker-alt text-3xl text-slate-300 mb-2"></i>
+                        <p class="text-sm font-bold text-slate-500">Koordinat GPS fasiliti belum diisi</p>
+                        <p class="text-[11px] text-slate-400 mt-1">Lokasi akan dipaparkan selepas latitud &amp; longitud diisi dalam Bahagian 1 profil fasiliti.</p>
+                    </div>
+                    {% endif %}
                     <div class="p-5 bg-white border-t border-slate-100 flex flex-col gap-1.5">
                         <span class="text-xs font-bold text-slate-700"><span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 mr-2"></span> {{ selected_k.profil_fasiliti.maklumat_asas.nama_fasiliti }}</span>
-                        <span class="text-[10px] font-medium text-slate-500 ml-5 leading-relaxed">{{ selected_k.profil_fasiliti.maklumat_asas.alamat }}</span>
+                        <span class="text-[10px] font-medium text-slate-500 ml-5 leading-relaxed">{{ selected_k.profil_fasiliti.maklumat_asas.alamat|default:"Alamat belum diisi" }}</span>
                     </div>
                 </div>
 
@@ -234,7 +209,7 @@
                     <div class="px-6 py-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between bg-slate-50 gap-3">
                         <div class="flex items-center gap-2">
                             <h3 class="text-xs font-extrabold text-slate-700 uppercase tracking-wider"><i class="fas fa-list text-blue-500 mr-2"></i> Senarai Aset Kenderaan</h3>
-                            <span class="text-[10px] font-bold text-slate-500 bg-slate-200 px-2 py-0.5 rounded-md">{{ kenderaan.count }} Unit</span>
+                            <span class="text-[10px] font-bold text-slate-500 bg-slate-200 px-2 py-0.5 rounded-md">{{ jumlah_paparan }} Unit</span>
                         </div>
                         
                         <!-- Borang Carian & Penapis -->
@@ -250,7 +225,7 @@
                             <!-- Kotak Carian No Plat -->
                             <div class="relative w-full sm:w-36">
                                 <i class="fas fa-search absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-[10px]"></i>
-                                <input type="text" name="q" value="{{ carian_semasa }}" placeholder="Cari No. Plat..." class="pl-7 pr-2 py-1.5 bg-white border border-slate-200 rounded-lg text-[10px] font-semibold w-full outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 transition">
+                                <input type="text" name="q" value="{{ carian_semasa }}" maxlength="100" placeholder="Cari No. Plat..." class="pl-7 pr-2 py-1.5 bg-white border border-slate-200 rounded-lg text-[10px] font-semibold w-full outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 transition">
                             </div>
                             
                             <!-- Butang Submit / Reset -->
@@ -275,11 +250,11 @@
                             </thead>
                             <tbody class="text-xs font-semibold text-slate-700 divide-y divide-slate-100">
                                 {% for k in kenderaan %}
-                                <tr class="hover:bg-blue-50/50 transition-colors cursor-pointer {% if selected_k.pk == k.pk %}bg-blue-50/80 border-l-4 border-blue-500{% else %}border-l-4 border-transparent{% endif %}" onclick="window.location.href='?id={{ k.pk }}{% if carian_semasa %}&q={{ carian_semasa }}{% endif %}{% if fasiliti_semasa %}&fasiliti={{ fasiliti_semasa }}{% endif %}'">
+                                <tr class="hover:bg-blue-50/50 transition-colors cursor-pointer {% if selected_k.pk == k.pk %}bg-blue-50/80 border-l-4 border-blue-500{% else %}border-l-4 border-transparent{% endif %}" data-href="?id={{ k.pk }}{% if carian_semasa %}&amp;q={{ carian_semasa|urlencode }}{% endif %}{% if fasiliti_semasa %}&amp;fasiliti={{ fasiliti_semasa|urlencode }}{% endif %}" onclick="window.location.href=this.dataset.href">
                                     <td class="p-4">
                                         <div class="flex items-center gap-3">
                                             <div class="w-9 h-9 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-500 shrink-0 shadow-sm">
-                                                {% if k.jenis_kenderaan == 'ambulan' %}<i class="fas fa-ambulance"></i>{% elif k.jenis_kenderaan == 'van' %}<i class="fas fa-shuttle-van"></i>{% elif k.jenis_kenderaan == 'bas' %}<i class="fas fa-bus"></i>{% else %}<i class="fas fa-car"></i>{% endif %}
+                                                {% if k.jenis_kenderaan == 'ambulan' %}<i class="fas fa-ambulance"></i>{% elif k.jenis_kenderaan == 'van' %}<i class="fas fa-shuttle-van"></i>{% elif k.jenis_kenderaan == 'bas' %}<i class="fas fa-bus"></i>{% elif k.jenis_kenderaan == 'lori' %}<i class="fas fa-truck"></i>{% else %}<i class="fas fa-car"></i>{% endif %}
                                             </div>
                                             <div>
                                                 <p class="text-sm font-extrabold {% if selected_k.pk == k.pk %}text-blue-600{% else %}text-slate-800{% endif %}">{{ k.no_pendaftaran }}</p>
@@ -287,26 +262,11 @@
                                             </div>
                                         </div>
                                     </td>
-                                    <td class="p-4">
-                                        {% if k.syarikat_servis %}
-                                            <p class="text-slate-700 font-bold truncate max-w-[150px]" title="{{ k.syarikat_servis.nama_syarikat }}">{{ k.syarikat_servis.nama_syarikat }}</p>
-                                            <p class="text-[10px] text-slate-400 mt-0.5">Tamat: {{ k.syarikat_servis.tarikh_tamat|date:"d M Y" }}</p>
-                                        {% else %}
-                                            <p class="text-slate-400 italic text-[11px]">Tiada Maklumat</p>
-                                        {% endif %}
-                                    </td>
-                                    <td class="p-4">
-                                        {% if k.status == 'aktif' %}
-                                            <span class="text-green-600 font-bold text-[11px]"><i class="fas fa-circle text-[8px] mr-1.5"></i>Beroperasi</span>
-                                        {% elif k.status == 'rosak' %}
-                                            <span class="text-red-500 font-bold text-[11px]"><i class="fas fa-wrench text-[10px] mr-1.5"></i>Servis</span>
-                                        {% else %}
-                                            <span class="text-slate-500 font-bold text-[11px]">Lupus</span>
-                                        {% endif %}
-                                    </td>
+                                    <td class="p-4">{% include 'home/_kontrak_kenderaan.html' with k=k %}</td>
+                                    <td class="p-4">{% include 'home/_status_kenderaan.html' with k=k %}</td>
                                     {% if not is_tm %}
                                     <td class="p-4 text-right" onclick="event.stopPropagation();">
-                                        {% if is_admin or k.profil_fasiliti.maklumat_asas.nama_fasiliti in assigned_names %}
+                                        {% if k.boleh_ubah %}
                                         <a href="{% url 'home:edit_kenderaan' k.pk %}" class="w-8 h-8 inline-flex items-center justify-center rounded-lg bg-white border border-slate-200 text-blue-500 hover:bg-blue-50 transition shadow-sm" title="Kemaskini Aset">
                                             <i class="fas fa-pen text-[10px]"></i>
                                         </a>
@@ -336,11 +296,11 @@
     </div>
 
     <!-- Init Peta MapLibre -->
-    {% if selected_k %}
+    {% if selected_k and lat is not None and lng is not None %}
     <script>
         document.addEventListener('DOMContentLoaded', function() {
-            var lat = {{ lat }};
-            var lng = {{ lng }};
+            var lat = {{ lat|stringformat:"f" }};
+            var lng = {{ lng|stringformat:"f" }};
             var map = new maplibregl.Map({
                 container: 'map',
                 style: 'https://api.maptiler.com/maps/streets-v2/style.json?key=m8ZusvSLqsIdxaj1Ptrf', 

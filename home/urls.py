@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views
+from . import views, views_kenderaan
 
 app_name = 'home'
 
@@ -46,11 +46,15 @@ urlpatterns = [
     path('padam-soalan-tambahan/<int:pk>/', views.padam_soalan_tambahan, name='padam_soalan_tambahan'),
 
     # Laluan Aset Kenderaan
-    path('aset-kenderaan/', views.aset_kenderaan_list, name='aset_kenderaan_list'),
-    path('aset-kenderaan/<int:pk>/detail/', views.detail_kenderaan, name='detail_kenderaan'),
-    path('aset-kenderaan/tambah/', views.tambah_kenderaan, name='tambah_kenderaan'),
-    path('aset-kenderaan/<int:pk>/edit/', views.edit_kenderaan, name='edit_kenderaan'),
-    path('aset-kenderaan/<int:pk>/padam/', views.padam_kenderaan, name='padam_kenderaan'),
+    path('aset-kenderaan/', views_kenderaan.aset_kenderaan_list, name='aset_kenderaan_list'),
+    path('aset-kenderaan/<int:pk>/detail/', views_kenderaan.detail_kenderaan, name='detail_kenderaan'),
+    path('aset-kenderaan/tambah/', views_kenderaan.tambah_kenderaan, name='tambah_kenderaan'),
+    path('aset-kenderaan/<int:pk>/edit/', views_kenderaan.edit_kenderaan, name='edit_kenderaan'),
+    path('aset-kenderaan/<int:pk>/padam/', views_kenderaan.padam_kenderaan, name='padam_kenderaan'),
+    path('aset-kenderaan/syarikat-servis/', views_kenderaan.senarai_syarikat_servis, name='senarai_syarikat_servis'),
+    path('aset-kenderaan/syarikat-servis/tambah/', views_kenderaan.borang_syarikat_servis, name='tambah_syarikat_servis'),
+    path('aset-kenderaan/syarikat-servis/<int:pk>/edit/', views_kenderaan.borang_syarikat_servis, name='edit_syarikat_servis'),
+    path('aset-kenderaan/syarikat-servis/<int:pk>/padam/', views_kenderaan.padam_syarikat_servis, name='padam_syarikat_servis'),
 
     # ══════════════════════════════════════════════════════════════════
     # 7 MODUL PROFILING BAHARU
