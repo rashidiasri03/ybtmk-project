@@ -28,9 +28,14 @@ def _kira_notis(request, peranan):
     return data
 
 
+# Halaman kerja di telefon: banner ditangguhkan ke halaman seterusnya supaya tidak menutup butang Hantar
+_TANPA_TOAST = {'semakan_kesiagaan'}
+
+
 def _toast_sekali(request, peranan):
     """Banner notifikasi dipaparkan SEKALI selepas log masuk (bendera sesi; dibuang semasa log keluar)."""
-    if request.session.get(_KUNCI_TOAST):
+    padanan = getattr(request, 'resolver_match', None)
+    if request.session.get(_KUNCI_TOAST) or (padanan and padanan.url_name in _TANPA_TOAST):
         return {}
     request.session[_KUNCI_TOAST] = True
     data = _kira_notis(request, peranan)

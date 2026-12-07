@@ -13,6 +13,7 @@
     <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
     <style>
         body { font-family: 'Inter', sans-serif; }
+        #peta-ralat[hidden] { display: none !important; }   /* kelas flex Tailwind tidak boleh mengatasi atribut hidden */
         .titik-warna { display:inline-block; width:11px; height:11px; border-radius:50%; border:2px solid #fff; box-shadow:0 0 0 1px #cbd5e1; flex:none; }
         .maplibregl-popup-content { border-radius: 12px; padding: 12px 14px; font-family: 'Inter', sans-serif; box-shadow: 0 8px 24px rgba(15,23,42,.18); }
     </style>
