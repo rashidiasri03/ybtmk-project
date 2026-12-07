@@ -15,6 +15,8 @@ from django.db import transaction
 from django.db.models import Count, Sum
 from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.templatetags.static import static
+from django.urls import reverse
 
 from . import kenderaan as kd
 from .forms import (AsetKenderaanForm, ItemSemakanFormSet, RekodPenyelenggaraanForm, SemakanKesiagaanForm,
@@ -51,8 +53,17 @@ def _konteks_asas(request):
     }
 
 
+def _aset_3d():
+    """URL fail statik model 3D (Kenney Car Kit, CC0). None jika fail tidak dapat dirujuk -> paparan 2D sahaja."""
+    try:
+        return {'tekstur': static('home/model3d/Textures/colormap.png'),
+                'model': {jenis: static(f'home/model3d/{fail}') for jenis, fail in kd.MODEL_3D.items()}}
+    except Exception:
+        return None
+
+
 def _halaman_visual(request, pilihan_pk=None):
-    """Paparan master-detail (TM, JKN dan butiran kenderaan untuk semua peranan)."""
+    """Paparan master-detail dengan visual 3D (JKN, butiran kenderaan & 'Paparan Kenderaan' untuk semua peranan)."""
     user = request.user
     asas_qs = kd.skop_kenderaan(user)
     senarai, nilai = kd.tapis_kenderaan(asas_qs, request.GET)
@@ -76,7 +87,7 @@ def _halaman_visual(request, pilihan_pk=None):
     semua = kd.lampir_kesiagaan(list(asas_qs), tetapan=tetapan)
     ikut_pk = {k.pk: k for k in semua}
     senarai = kd.tanda_kebenaran([ikut_pk[k.pk] for k in senarai if k.pk in ikut_pk], user)
-    sejarah = {}
+    sejarah, pemapar = {}, None
     if dipilih:
         dipilih = ikut_pk.get(dipilih.pk, dipilih)
         dipilih.boleh_ubah = kd.boleh_ubah(user, dipilih)
@@ -92,6 +103,9 @@ def _halaman_visual(request, pilihan_pk=None):
             'kos_setahun': rekod.filter(tarikh__gte=setahun).aggregate(j=Sum('kos'))['j'],
             'ada_item': bool(kd.item_untuk(dipilih)),
         }
+        aset = _aset_3d()
+        if aset:
+            pemapar = kd.data_3d(dipilih, semua, tetapan, lambda pk: reverse('home:detail_kenderaan', args=[pk]), aset)
     lat, lng = _koordinat(dipilih)
 
     konteks = _konteks_asas(request)
@@ -110,14 +124,18 @@ def _halaman_visual(request, pilihan_pk=None):
         'carian_semasa': nilai['q'],
         'fasiliti_semasa': nilai['fasiliti'],
         'penapis': nilai,
+        'pemapar': pemapar,
     })
     return render(request, 'home/aset_kenderaan_visual.html', konteks)
 
 
 @login_required
 def aset_kenderaan_list(request):
-    """Pemuka Aset Kenderaan. Superuser/Admin: jadual operasi. TM/JKN: paparan master-detail."""
-    if peranan_pengguna(request.user) not in ('superuser', 'admin'):
+    """Laman utama Aset Kenderaan. Superuser/Admin: jadual operasi. TM: Pemuka Kesiagaan. JKN: paparan visual."""
+    peranan = peranan_pengguna(request.user)
+    if peranan == 'tm':
+        return pemuka_kenderaan(request)
+    if peranan not in ('superuser', 'admin'):
         return _halaman_visual(request)
 
     asas_qs = kd.skop_kenderaan(request.user)
@@ -156,6 +174,39 @@ def aset_kenderaan_list(request):
 @login_required
 def detail_kenderaan(request, pk):
     return _halaman_visual(request, pilihan_pk=pk)
+
+
+@login_required
+def paparan_kenderaan(request):
+    """Paparan visual 3D + senarai & penapis - untuk semua peranan (ikut skop masing-masing)."""
+    return _halaman_visual(request)
+
+
+@login_required
+def pemuka_kenderaan(request):
+    """
+    Pemuka Kesiagaan Armada: ringkasan eksekutif untuk semua peranan, ikut skop (JKN: fasiliti seliaan sahaja).
+    Baca sahaja. Semua angka dikira terus dari pangkalan data - lihat kenderaan.data_pemuka.
+    """
+    asas_qs = kd.skop_kenderaan(request.user)
+    tetapan = TetapanKesiagaan.semasa()
+    semua = kd.lampir_kesiagaan(list(asas_qs), tetapan=tetapan)
+    hari_ini = kd.hari_ini_malaysia()
+    dalam_skop = asas_qs.values('pk')
+    kos = list(RekodPenyelenggaraan.objects.filter(kenderaan__in=dalam_skop, tarikh__gte=kd.mula_tempoh_kos(hari_ini),
+                                                   tarikh__lte=hari_ini).values_list('tarikh', 'kos'))
+    mula_semakan = datetime.datetime.combine(kd.mula_tempoh_semakan(hari_ini), datetime.time.min, tzinfo=kd._zon_malaysia())
+    semakan = list(SemakanKesiagaan.objects.filter(kenderaan__in=dalam_skop, tarikh__gte=mula_semakan)
+                   .values_list('tarikh', flat=True))
+    konteks = _konteks_asas(request)
+    konteks.update({
+        'p': kd.data_pemuka(semua, kos, semakan, dict(MaklumatAsas.NEGERI_CHOICES), tetapan, hari_ini),
+        'kpi': kd.ringkasan_kpi(asas_qs, hari_ini),
+        'tetapan': tetapan,
+        'boleh_tetapan': peranan_pengguna(request.user) == 'superuser',
+        'dikira_pada': datetime.datetime.now(kd._zon_malaysia()).strftime('%d/%m/%Y %H:%M'),
+    })
+    return render(request, 'home/pemuka_kenderaan.html', konteks)
 
 
 @login_required

@@ -26,8 +26,9 @@ _PADANAN = {
         'edit_penyampaian_perkhidmatan', 'edit_kewangan_perancangan', 'edit_sistem_digital',
     },
     'tambah_fasiliti': {'tambah_fasiliti'},
-    'aset_kenderaan_list': {'aset_kenderaan_list', 'detail_kenderaan', 'tambah_kenderaan', 'edit_kenderaan',
+    'aset_kenderaan_list': {'aset_kenderaan_list', 'paparan_kenderaan', 'detail_kenderaan', 'tambah_kenderaan', 'edit_kenderaan',
                             'semakan_kesiagaan', 'tambah_rekod_penyelenggaraan', 'edit_rekod_penyelenggaraan'},
+    'pemuka_kenderaan': {'pemuka_kenderaan'},
     'tugasan_kenderaan': {'tugasan_kenderaan'},
     'tetapan_kesiagaan': {'tetapan_kesiagaan'},
     'urus_templat': {'urus_templat'},
@@ -102,8 +103,14 @@ def bina_menu(user, url_semasa=''):
     profiling = [p('senarai_fasiliti', 'Senarai Fasiliti', 'fa-hospital-alt')]
     if peranan in ('superuser', 'admin', 'jkn'):
         profiling.append(p('tambah_fasiliti', 'Tambah Fasiliti', 'fa-plus-circle'))
-    profiling.append(p('aset_kenderaan_list', 'Aset Kenderaan', 'fa-ambulance'))
-    if peranan != 'tm':
+    aset = p('aset_kenderaan_list', 'Aset Kenderaan', 'fa-ambulance')
+    profiling.append(aset)
+    if peranan == 'tm':
+        # Bagi TM, laman Aset Kenderaan IALAH Pemuka Kesiagaan - satu pautan sahaja
+        if aset and url_semasa == 'pemuka_kenderaan':
+            aset['aktif'] = True
+    else:
+        profiling.append(p('pemuka_kenderaan', 'Pemuka Kesiagaan', 'fa-chart-line'))
         profiling.append(p('tugasan_kenderaan', 'Tugasan Kenderaan', 'fa-clipboard-check'))
     kumpulan.append(('Profiling', profiling))
 

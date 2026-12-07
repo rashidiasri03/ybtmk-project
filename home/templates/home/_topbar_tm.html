@@ -1,0 +1,44 @@
+{% load static %}
+{% comment %}
+    Bar atas gelap untuk Top Management (gaya sama seperti Laman Utama TM). Guna:
+      {% include 'home/_topbar_tm.html' with aktif='aset' %}
+    aktif: 'utama' | 'peta' | 'senarai' | 'aset'. Di telefon pautan disorok dan butang ☰ membuka laci menu,
+    jadi halaman yang menggunakan bar ini juga perlu {% include 'home/_laci_menu.html' %}.
+{% endcomment %}
+<style>
+    #topbar { background:#0f172a; border-bottom:1px solid rgba(255,255,255,.06); padding:0 32px; height:70px; display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:100; }
+    #topbar .nav-links { align-items:center; gap:4px; margin-left:32px; }   /* paparan: kelas hidden md:flex */
+    #topbar .nav-link { padding:8px 12px; border-radius:10px; font-size:.78rem; font-weight:600; color:#94a3b8; text-decoration:none; transition:all .2s; display:flex; align-items:center; gap:5px; }
+    #topbar .nav-link:hover { background:rgba(255,255,255,.08); color:#e2e8f0; }
+    #topbar .nav-link.active { background:rgba(56,189,248,.15); color:#38bdf8; }
+    @media (max-width: 767px) { #topbar { padding:0 16px; height:62px; } }
+</style>
+<nav id="topbar" aria-label="Navigasi Top Management">
+    <div class="flex items-center gap-3 min-w-0">
+        <div class="md:hidden">{% include 'home/_butang_menu.html' with gelap=True %}</div>
+        <div class="w-12 h-12 md:w-14 md:h-14 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center overflow-hidden shrink-0">
+            <img src="{% static 'home/images/jata negara.png' %}" alt="KKM" class="w-9 h-9 md:w-11 md:h-11 object-contain">
+        </div>
+        <div class="min-w-0">
+            <p class="text-xs font-bold tracking-[.18em] text-sky-400 uppercase leading-none mb-1">KKM · YBTMK</p>
+            <p class="text-lg font-extrabold text-white leading-none truncate">YBTMK Dashboard</p>
+        </div>
+        <div class="nav-links hidden md:flex">
+            <a href="{% url 'home:tm_portal' %}" class="nav-link{% if aktif == 'utama' %} active{% endif %}"><i class="fas fa-home"></i> Dashboard</a>
+            <a href="{% url 'home:peta_tm' %}" class="nav-link{% if aktif == 'peta' %} active{% endif %}"><i class="fas fa-map"></i> Peta Fasiliti</a>
+            <a href="{% url 'home:senarai_fasiliti' %}" class="nav-link{% if aktif == 'senarai' %} active{% endif %}"><i class="fas fa-list"></i> Senarai Fasiliti</a>
+            <a href="{% url 'home:aset_kenderaan_list' %}" class="nav-link{% if aktif == 'aset' %} active{% endif %}"{% if aktif == 'aset' %} aria-current="page"{% endif %}><i class="fas fa-ambulance"></i> Aset Kenderaan</a>
+            <a href="{% url 'home:profil_saya' %}" class="nav-link" title="Profil"><i class="fas fa-user text-lg"></i></a>
+        </div>
+    </div>
+    <div class="flex items-center gap-2 hidden md:flex ml-auto">
+        <span class="inline-flex items-center gap-1.5 text-xs font-bold text-sky-300 bg-sky-950/60 border border-sky-800/50 px-3.5 py-2 rounded-lg"><i class="fas fa-shield-alt text-[10px]"></i> Top Management</span>
+        <a href="{% url 'home:profil_saya' %}" class="flex items-center gap-2.5 bg-white/10 border border-white/10 text-white text-sm font-semibold px-4 py-2 rounded-xl">
+            <div class="w-8 h-8 rounded-lg bg-sky-600 flex items-center justify-center text-xs font-extrabold">{{ request.user.username|first|upper }}</div>
+            <span>{{ request.user.get_full_name|default:request.user.username }}</span>
+        </a>
+        <form method="post" action="{% url 'logout' %}">{% csrf_token %}
+            <button type="submit" class="flex items-center gap-2 bg-red-500/10 text-red-400 text-sm font-bold px-4 py-2 rounded-xl"><i class="fas fa-sign-out-alt"></i> Log Keluar</button>
+        </form>
+    </div>
+</nav>

@@ -13,14 +13,7 @@
     <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
     <style>
         body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #f1f5f9; }
-        
-        /* TM Topbar Styles */
-        #topbar { background:#0f172a; border-bottom:1px solid rgba(255,255,255,.06); padding:0 32px; height:70px; display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:100; }
-        .nav-links { display:flex; align-items:center; gap:4px; margin-left:32px; }
-        .nav-link { padding:8px 12px; border-radius:10px; font-size:.78rem; font-weight:600; color:#94a3b8; text-decoration:none; transition:all .2s; display:flex; align-items:center; gap:5px; }
-        .nav-link:hover { background:rgba(255,255,255,.08); color:#e2e8f0; }
-        .nav-link.active { background:rgba(56,189,248,.15); color:#38bdf8; }
-        
+
         .vehicle-graphic { transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1); }
         .vehicle-graphic:hover { transform: scale(1.02); }
         /* Grid yang lebih soft untuk latar belakang */
@@ -36,35 +29,8 @@
 <body class="flex flex-col min-h-screen">
 
     {% if is_tm %}
-    <!-- TOPBAR UNTUK TOP MANAGEMENT -->
-    <nav id="topbar">
-        <div class="flex items-center gap-3">
-            <div class="w-14 h-14 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center overflow-hidden shrink-0">
-                <img src="{% static 'home/images/jata negara.png' %}" alt="KKM" class="w-11 h-11 object-contain">
-            </div>
-            <div>
-                <p class="text-xs font-bold tracking-[.18em] text-sky-400 uppercase leading-none mb-1">KKM · YBTMK</p>
-                <p class="text-lg font-extrabold text-white leading-none">YBTMK Dashboard</p>
-            </div>
-            <div class="nav-links hidden md:flex">
-                <a href="{% url 'home:tm_portal' %}" class="nav-link"><i class="fas fa-home"></i> Dashboard</a>
-                <a href="{% url 'home:peta_tm' %}" class="nav-link"><i class="fas fa-map"></i> Peta Fasiliti</a>
-                <a href="{% url 'home:senarai_fasiliti' %}" class="nav-link"><i class="fas fa-list"></i> Senarai Fasiliti</a>
-                <a href="{% url 'home:aset_kenderaan_list' %}" class="nav-link active"><i class="fas fa-ambulance"></i> Aset Kenderaan</a>
-                <a href="{% url 'home:profil_saya' %}" class="nav-link" title="Profil"><i class="fas fa-user text-lg"></i></a>
-            </div>
-        </div>
-        <div class="flex items-center gap-2 hidden md:flex ml-auto">
-            <span class="inline-flex items-center gap-1.5 text-xs font-bold text-sky-300 bg-sky-950/60 border border-sky-800/50 px-3.5 py-2 rounded-lg"><i class="fas fa-shield-alt text-[10px]"></i> Top Management</span>
-            <a href="{% url 'home:profil_saya' %}" class="flex items-center gap-2.5 bg-white/10 border border-white/10 text-white text-sm font-semibold px-4 py-2 rounded-xl">
-                <div class="w-8 h-8 rounded-lg bg-sky-600 flex items-center justify-center text-xs font-extrabold">{{ request.user.username|first|upper }}</div>
-                <span>{{ request.user.get_full_name|default:request.user.username }}</span>
-            </a>
-            <form method="post" action="{% url 'logout' %}">{% csrf_token %}
-                <button type="submit" class="flex items-center gap-2 bg-red-500/10 text-red-400 text-sm font-bold px-4 py-2 rounded-xl"><i class="fas fa-sign-out-alt"></i> Log Keluar</button>
-            </form>
-        </div>
-    </nav>
+    <!-- TOPBAR UNTUK TOP MANAGEMENT (sama seperti Pemuka Kesiagaan; ☰ di telefon) -->
+    {% include 'home/_topbar_tm.html' with aktif='aset' %}
     {% endif %}
 
     <div class="flex flex-1">
@@ -90,7 +56,8 @@
                         {% if rk.ambulan %} · Kesiagaan ambulans <b>{{ rk.kadar_ambulan }}%</b> ({{ rk.ambulan_siaga }}/{{ rk.ambulan }}){% endif %}
                     </p>
                 </div>
-                <div class="flex items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                    <a href="{% url 'home:pemuka_kenderaan' %}" class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:bg-slate-50"><i class="fas fa-chart-line mr-1.5 text-blue-500"></i>Pemuka</a>
                     {% if not is_tm %}<a href="{% url 'home:tugasan_kenderaan' %}" class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:bg-slate-50"><i class="fas fa-clipboard-check mr-1.5 text-amber-500"></i>Tugasan{% if rk.perlu_tindakan %} <span class="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[11px]">{{ rk.perlu_tindakan }}</span>{% endif %}</a>{% endif %}
                     {% if is_admin %}<a href="{% url 'home:aset_kenderaan_list' %}" class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:bg-slate-50"><i class="fas fa-table mr-1.5 text-slate-400"></i>Jadual Penuh</a>{% endif %}
                     {% if boleh_tambah %}<a href="{% url 'home:tambah_kenderaan' %}" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-lg shadow-blue-600/20"><i class="fas fa-plus mr-1.5"></i>Daftar Kenderaan</a>{% endif %}
@@ -107,82 +74,84 @@
             <div class="bg-white rounded-xl p-10 text-center shadow-sm border border-slate-200">
                 <i class="fas fa-truck-loading text-4xl text-slate-300 mb-3"></i>
                 <h2 class="text-lg font-bold text-slate-600">{% if carian_semasa or fasiliti_semasa %}Tiada kenderaan sepadan dengan carian{% else %}Tiada Rekod Kenderaan{% endif %}</h2>
-                <p class="text-sm text-slate-400">{% if carian_semasa or fasiliti_semasa %}<a class="text-blue-600 font-semibold" href="{% url 'home:aset_kenderaan_list' %}">Set semula carian</a>{% elif boleh_tambah %}Daftarkan kenderaan fasiliti anda melalui butang "Daftar Kenderaan".{% else %}Belum ada kenderaan didaftarkan untuk fasiliti dalam skop anda.{% endif %}</p>
+                <p class="text-sm text-slate-400">{% if carian_semasa or fasiliti_semasa %}<a class="text-blue-600 font-semibold" href="{% url 'home:paparan_kenderaan' %}">Set semula carian</a>{% elif boleh_tambah %}Daftarkan kenderaan fasiliti anda melalui butang "Daftar Kenderaan".{% else %}Belum ada kenderaan didaftarkan untuk fasiliti dalam skop anda.{% endif %}</p>
             </div>
             {% else %}
 
-            <!-- VISUAL KENDERAAN (Atas) -->
-            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-8 bg-grid-pattern relative overflow-hidden flex flex-col items-center justify-center min-h-[420px]">
-                
-                <!-- HUD Kiri: Identiti & Spesifikasi -->
-                <div class="absolute top-8 left-8 z-20 w-64 bg-white/80 backdrop-blur-md border border-slate-200/60 p-5 rounded-xl shadow-sm">
-                    <div class="border-b border-slate-200/60 pb-4 mb-4">
-                        <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Identiti Utama</p>
-                        <h2 class="text-2xl font-black text-slate-800 tracking-tight leading-none mb-2">{{ selected_k.no_pendaftaran }}</h2>
-                        <div class="flex flex-wrap gap-1.5">{% include 'home/_kesiagaan_kenderaan.html' with s=selected_k.kesiagaan %}{% include 'home/_status_kenderaan.html' with k=selected_k %}</div>
+            <!-- VISUAL 3D KENDERAAN (Fasa K3): model ikut jenis, pad berwarna ikut status kesiagaan, label dari rekod sebenar -->
+            <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+                <section class="xl:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col" aria-label="Visual kenderaan {{ selected_k.no_pendaftaran }}">
+                    <div id="pemapar-kenderaan" class="relative flex-1 min-h-[360px] md:min-h-[460px] bg-slate-50"{% if pemapar %} data-pemapar3d="data-pemapar"{% endif %}>
+                        <!-- Gambar 2D: dipapar sementara model 3D dimuatkan, atau jika pelayar tidak menyokong 3D (WebGL) -->
+                        <div data-p3d-2d class="absolute inset-0 flex items-center justify-center bg-grid-pattern">
+                            {% if selected_k.jenis_kenderaan == 'ambulan' %}
+                                <img src="{% static 'home/images/ambulan-kkm-tp.png' %}" alt="Ambulans {{ selected_k.no_pendaftaran }}" class="vehicle-graphic h-[200px] md:h-[240px] max-w-[90%] object-contain drop-shadow-xl mix-blend-multiply">
+                            {% elif selected_k.jenis_kenderaan == 'van' %}
+                                <img src="{% static 'home/images/van-kkm-tp.png' %}" alt="Van {{ selected_k.no_pendaftaran }}" class="vehicle-graphic h-[200px] md:h-[240px] max-w-[90%] object-contain drop-shadow-xl">
+                            {% elif selected_k.jenis_kenderaan == 'bas' %}
+                                <img src="{% static 'home/images/bas-kkm-tp.png' %}" alt="Bas {{ selected_k.no_pendaftaran }}" class="vehicle-graphic h-[180px] md:h-[220px] max-w-[90%] object-contain drop-shadow-xl">
+                            {% elif selected_k.jenis_kenderaan == 'lori' %}
+                                <i class="fas fa-truck-moving text-[120px] text-slate-700 drop-shadow-md" role="img" aria-label="Lori {{ selected_k.no_pendaftaran }}"></i>
+                            {% else %}
+                                <img src="{% static 'home/images/kereta-kkm-tp.png' %}" alt="Kereta {{ selected_k.no_pendaftaran }}" class="vehicle-graphic h-[170px] md:h-[200px] max-w-[90%] object-contain drop-shadow-xl">
+                            {% endif %}
+                        </div>
                     </div>
+                </section>
+
+                <!-- Panel identiti (semua dari rekod kenderaan ini) -->
+                <aside class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex flex-col gap-4">
                     <div>
-                        <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">No. Enjin / Chasis</p>
-                        <p class="text-sm font-bold text-slate-700">{{ selected_k.no_chasis|default:"Tidak dinyatakan" }}</p>
+                        <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Identiti Utama</p>
+                        <h2 class="text-2xl font-black text-slate-800 tracking-tight leading-none">{{ selected_k.no_pendaftaran }}</h2>
+                        <div class="flex flex-wrap gap-1.5 mt-2.5">{% include 'home/_kesiagaan_kenderaan.html' with s=selected_k.kesiagaan %}{% include 'home/_status_kenderaan.html' with k=selected_k %}</div>
                     </div>
-                </div>
-
-                <!-- HUD Kanan: Maklumat Lokasi & Usia -->
-                <div class="absolute top-8 right-8 z-20 w-72 bg-white/80 backdrop-blur-md border border-slate-200/60 p-5 rounded-xl shadow-sm text-right">
-                    <div class="border-b border-slate-200/60 pb-4 mb-4">
-                        <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Pangkalan (Fasiliti)</p>
-                        <p class="text-base font-extrabold text-slate-800 leading-tight">{{ selected_k.profil_fasiliti.maklumat_asas.nama_fasiliti|default:"—" }}</p>
-                        <p class="text-[10px] text-slate-500 mt-0.5">{{ selected_k.profil_fasiliti.maklumat_asas.daerah|default:"" }}{% if selected_k.profil_fasiliti.maklumat_asas.negeri %}, {{ selected_k.profil_fasiliti.maklumat_asas.get_negeri_display }}{% endif %}</p>
+                    <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm border-t border-slate-100 pt-4">
+                        <div>
+                            <dt class="text-[10px] font-bold text-slate-400 uppercase">Jenis &amp; Model</dt>
+                            <dd class="font-bold text-slate-800">{{ selected_k.get_jenis_kenderaan_display }}</dd>
+                            <dd class="text-[11px] text-slate-500">{{ selected_k.model_kenderaan|default:"Model belum diisi" }}</dd>
+                        </div>
+                        <div>
+                            <dt class="text-[10px] font-bold text-slate-400 uppercase">Usia Aset</dt>
+                            <dd class="font-bold text-slate-800">{{ selected_k.umur_kenderaan }} tahun</dd>
+                            <dd class="text-[11px] text-slate-500">Diterima {{ selected_k.tahun_diterima }}</dd>
+                        </div>
+                        <div class="col-span-2">
+                            <dt class="text-[10px] font-bold text-slate-400 uppercase">No. Enjin / Chasis</dt>
+                            <dd class="font-bold text-slate-800 break-all">{{ selected_k.no_chasis|default:"Tidak dinyatakan" }}</dd>
+                        </div>
+                        <div class="col-span-2">
+                            <dt class="text-[10px] font-bold text-slate-400 uppercase">Pangkalan (Fasiliti)</dt>
+                            <dd class="font-bold text-slate-800 leading-tight">{{ selected_k.profil_fasiliti.maklumat_asas.nama_fasiliti|default:"—" }}</dd>
+                            <dd class="text-[11px] text-slate-500">{{ selected_k.profil_fasiliti.maklumat_asas.daerah|default:"" }}{% if selected_k.profil_fasiliti.maklumat_asas.negeri %}, {{ selected_k.profil_fasiliti.maklumat_asas.get_negeri_display }}{% endif %}</dd>
+                        </div>
+                        <div class="col-span-2">
+                            <dt class="text-[10px] font-bold text-slate-400 uppercase mb-0.5">Syarikat Penyelenggaraan</dt>
+                            <dd class="text-sm">{% include 'home/_kontrak_kenderaan.html' with k=selected_k %}</dd>
+                        </div>
+                        <div class="col-span-2">
+                            <dt class="text-[10px] font-bold text-slate-400 uppercase">Dikemas Kini</dt>
+                            {% if selected_k.dikemaskini_pada %}
+                            <dd class="font-bold text-slate-800" title="{{ selected_k.dikemaskini_pada|timezone:"Asia/Kuala_Lumpur"|date:"d/m/Y H:i" }}">{{ selected_k.dikemaskini_pada|timesince }} lalu</dd>
+                            <dd class="text-[11px] text-slate-500">oleh {{ selected_k.dikemaskini_oleh.get_full_name|default:selected_k.dikemaskini_oleh.username|default:"—" }}</dd>
+                            {% else %}
+                            <dd class="text-xs font-semibold text-slate-400 italic">Belum direkod (sebelum jejak audit diaktifkan)</dd>
+                            {% endif %}
+                        </div>
+                    </dl>
+                    {% if selected_k.boleh_ubah %}<a href="{% url 'home:edit_kenderaan' selected_k.pk %}" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-xs font-bold text-blue-700 hover:bg-blue-50"><i class="fas fa-pen text-[10px]"></i> Kemas kini rekod</a>{% endif %}
+                    <div class="mt-auto pt-3 border-t border-slate-100">
+                        <p class="text-[10px] font-bold text-slate-400 uppercase mb-1.5">Warna pad di bawah model 3D</p>
+                        <ul class="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-semibold text-slate-600">
+                            <li class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background:#0aac23"></span>Siaga</li>
+                            <li class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background:#fbb315"></span>Perlu Tindakan</li>
+                            <li class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background:#dc3c3d"></span>Tidak Siaga</li>
+                            <li class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background:#64748b"></span>Lupus</li>
+                        </ul>
+                        {% if pemapar.garaj %}<p class="text-[10px] text-slate-400 mt-2"><i class="fas fa-warehouse mr-1"></i>Butang <b>Garaj</b> memaparkan {{ pemapar.garaj|length }} kenderaan di fasiliti ini{% if pemapar.bil_sefasiliti > pemapar.garaj|length %} (daripada {{ pemapar.bil_sefasiliti }}){% endif %}.</p>{% endif %}
                     </div>
-                    <div>
-                        <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Dikemas Kini</p>
-                        {% if selected_k.dikemaskini_pada %}
-                        <p class="text-sm font-bold text-slate-700" title="{{ selected_k.dikemaskini_pada|timezone:"Asia/Kuala_Lumpur"|date:"d/m/Y H:i" }}">{{ selected_k.dikemaskini_pada|timesince }} lalu</p>
-                        <p class="text-[10px] text-slate-500">oleh {{ selected_k.dikemaskini_oleh.get_full_name|default:selected_k.dikemaskini_oleh.username|default:"—" }}</p>
-                        {% else %}
-                        <p class="text-xs font-semibold text-slate-400 italic">Belum direkod (sebelum jejak audit diaktifkan)</p>
-                        {% endif %}
-                        {% if selected_k.boleh_ubah %}<a href="{% url 'home:edit_kenderaan' selected_k.pk %}" class="inline-flex items-center gap-1.5 mt-3 text-[11px] font-bold text-blue-600 hover:text-blue-800"><i class="fas fa-pen text-[10px]"></i> Kemas kini rekod</a>{% endif %}
-                    </div>
-                </div>
-
-                <!-- Dinamik Grafik Gambar Kenderaan Sebenar -->
-                <div class="vehicle-graphic flex flex-col items-center justify-center relative z-10 w-full max-w-4xl mt-6">
-                    
-                    {% if selected_k.jenis_kenderaan == 'ambulan' %}
-                        <img src="{% static 'home/images/ambulan-kkm-tp.png' %}" alt="Ambulans" class="h-[220px] object-contain drop-shadow-xl z-20 mix-blend-multiply">
-                    {% elif selected_k.jenis_kenderaan == 'van' %}
-                        <img src="{% static 'home/images/van-kkm-tp.png' %}" alt="Van" class="h-[220px] object-contain drop-shadow-xl z-20">
-                    {% elif selected_k.jenis_kenderaan == 'bas' %}
-                        <img src="{% static 'home/images/bas-kkm-tp.png' %}" alt="Bas" class="h-[200px] object-contain drop-shadow-xl z-20">
-                    {% elif selected_k.jenis_kenderaan == 'lori' %}
-                        <div class="text-center py-6"><i class="fas fa-truck-moving text-[120px] text-slate-700 drop-shadow-md"></i></div>
-                    {% else %}
-                        <img src="{% static 'home/images/kereta-kkm-tp.png' %}" alt="Kereta" class="h-[180px] object-contain drop-shadow-xl z-20">
-                    {% endif %}
-
-                    <!-- Maklumat kenderaan ini sahaja (dari rekod yang diisi) -->
-                    <div class="mt-6 grid grid-cols-2 md:grid-cols-4 gap-0 bg-white border border-slate-200 rounded-xl shadow-sm w-full max-w-3xl divide-x divide-slate-100">
-                        <div class="px-4 py-3 text-center">
-                            <p class="text-[9px] font-black text-slate-400 uppercase tracking-wide">Jenis &amp; Model</p>
-                            <p class="text-xs font-bold text-slate-700 mt-0.5">{{ selected_k.get_jenis_kenderaan_display }}</p>
-                            <p class="text-[11px] text-slate-500">{{ selected_k.model_kenderaan|default:"Belum diisi" }}</p>
-                        </div>
-                        <div class="px-4 py-3 text-center">
-                            <p class="text-[9px] font-black text-slate-400 uppercase tracking-wide">Usia Aset</p>
-                            <p class="text-xs font-bold text-slate-700 mt-0.5">{{ selected_k.umur_kenderaan }} tahun</p>
-                            <p class="text-[11px] text-slate-500">Diterima {{ selected_k.tahun_diterima }}</p>
-                        </div>
-                        <div class="px-4 py-3 text-center">
-                            <p class="text-[9px] font-black text-slate-400 uppercase tracking-wide">Syarikat Penyelenggaraan</p>
-                            {% include 'home/_kontrak_kenderaan.html' with k=selected_k %}
-                        </div>
-                        <div class="px-4 py-3 text-center">
-                            <p class="text-[9px] font-black text-slate-400 uppercase tracking-wide">Status Operasi</p>
-                            <div class="mt-1">{% include 'home/_status_kenderaan.html' with k=selected_k %}</div>
-                        </div>
-                    </div>
-                </div>
+                </aside>
             </div>
 
 
@@ -332,7 +301,7 @@
                         </div>
                         
                         <!-- Borang Carian & Penapis -->
-                        <form method="get" action="" class="flex items-center gap-2 w-full sm:w-auto">
+                        <form method="get" action="{% url 'home:paparan_kenderaan' %}" class="flex items-center gap-2 w-full sm:w-auto">
                             <!-- Dropdown Fasiliti -->
                             <select name="fasiliti" class="text-[10px] font-semibold bg-white border border-slate-200 text-slate-600 rounded-lg px-2 py-1.5 outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 w-full sm:w-44" onchange="this.form.submit()">
                                 <option value="">Keseluruhan Fasiliti</option>
@@ -350,7 +319,7 @@
                             <!-- Butang Submit / Reset -->
                             <button type="submit" class="hidden"></button>
                             {% if carian_semasa or fasiliti_semasa %}
-                            <a href="{% url 'home:aset_kenderaan_list' %}" class="w-7 h-7 rounded-lg bg-red-50 hover:bg-red-100 text-red-500 border border-red-100 flex items-center justify-center transition shrink-0" title="Set Semula">
+                            <a href="{% url 'home:paparan_kenderaan' %}" class="w-7 h-7 rounded-lg bg-red-50 hover:bg-red-100 text-red-500 border border-red-100 flex items-center justify-center transition shrink-0" title="Set Semula">
                                 <i class="fas fa-times text-[10px]"></i>
                             </a>
                             {% endif %}
@@ -369,7 +338,7 @@
                             </thead>
                             <tbody class="text-xs font-semibold text-slate-700 divide-y divide-slate-100">
                                 {% for k in kenderaan %}
-                                <tr class="hover:bg-blue-50/50 transition-colors cursor-pointer {% if selected_k.pk == k.pk %}bg-blue-50/80 border-l-4 border-blue-500{% else %}border-l-4 border-transparent{% endif %}" data-href="?id={{ k.pk }}{% if carian_semasa %}&amp;q={{ carian_semasa|urlencode }}{% endif %}{% if fasiliti_semasa %}&amp;fasiliti={{ fasiliti_semasa|urlencode }}{% endif %}" onclick="window.location.href=this.dataset.href">
+                                <tr class="hover:bg-blue-50/50 transition-colors cursor-pointer {% if selected_k.pk == k.pk %}bg-blue-50/80 border-l-4 border-blue-500{% else %}border-l-4 border-transparent{% endif %}" data-href="{% url 'home:detail_kenderaan' k.pk %}{% if carian_semasa or fasiliti_semasa %}?{% if carian_semasa %}q={{ carian_semasa|urlencode }}{% endif %}{% if carian_semasa and fasiliti_semasa %}&amp;{% endif %}{% if fasiliti_semasa %}fasiliti={{ fasiliti_semasa|urlencode }}{% endif %}{% endif %}" onclick="window.location.href=this.dataset.href">
                                     <td class="p-4">
                                         <div class="flex items-center gap-3">
                                             <div class="w-9 h-9 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-500 shrink-0 shadow-sm">
@@ -413,6 +382,13 @@
             {% endif %}
         </main>
     </div>
+
+    {% if selected_k and pemapar %}
+    {{ pemapar|json_script:"data-pemapar" }}
+    <script src="{% static 'home/js/pemapar3d.js' %}" defer></script>
+    {% endif %}
+
+    {% if is_tm %}{% include 'home/_laci_menu.html' %}{% endif %}
 
     <!-- Init Peta MapLibre -->
     {% if selected_k and lat is not None and lng is not None %}

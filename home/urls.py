@@ -47,6 +47,8 @@ urlpatterns = [
 
     # Laluan Aset Kenderaan
     path('aset-kenderaan/', views_kenderaan.aset_kenderaan_list, name='aset_kenderaan_list'),
+    path('aset-kenderaan/pemuka/', views_kenderaan.pemuka_kenderaan, name='pemuka_kenderaan'),
+    path('aset-kenderaan/paparan/', views_kenderaan.paparan_kenderaan, name='paparan_kenderaan'),
     path('aset-kenderaan/<int:pk>/detail/', views_kenderaan.detail_kenderaan, name='detail_kenderaan'),
     path('aset-kenderaan/tambah/', views_kenderaan.tambah_kenderaan, name='tambah_kenderaan'),
     path('aset-kenderaan/<int:pk>/edit/', views_kenderaan.edit_kenderaan, name='edit_kenderaan'),

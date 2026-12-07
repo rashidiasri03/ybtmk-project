@@ -1,0 +1,20 @@
+{% comment %}
+    Carta lajur satu siri (Pemuka Kesiagaan Armada). Guna:
+      {% include 'home/_carta_lajur.html' with carta=p.kos nama='Kos penyelenggaraan sebulan' %}
+    carta = {'baldi': [{'label', 'tinggi', 'tip', 'label_terus', 'label_nilai'}], 'paksi': [atas, separuh, 0]}
+    Label terus hanya pada nilai tertinggi & terkini; nilai lain melalui tooltip (tetikus / papan kekunci) dan jadual.
+{% endcomment %}
+<div class="carta-lajur" role="group" aria-label="{{ nama }}">
+    <div class="plot">
+        {% for t in carta.paksi %}<div class="garis-y" style="top:{% if forloop.first %}0{% elif forloop.last %}100{% else %}50{% endif %}%"><span class="tik-y">{{ t }}</span></div>{% endfor %}
+        <div class="slot-slot">
+            {% for b in carta.baldi %}
+            <div class="slot" tabindex="0" data-tip="{{ b.tip }}" aria-label="{{ b.tip }}">
+                <div class="kol" style="height:{{ b.tinggi|stringformat:'.2f' }}%"></div>
+                {% if b.label_terus %}<span class="label-kol" style="bottom:calc({{ b.tinggi|stringformat:'.2f' }}% + 4px)">{{ b.label_nilai }}</span>{% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    <div class="paksi-x" aria-hidden="true">{% for b in carta.baldi %}<span>{{ b.label }}</span>{% endfor %}</div>
+</div>

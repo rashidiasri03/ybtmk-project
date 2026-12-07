@@ -16,7 +16,9 @@ Kesiagaan (Fasa K2) - dikira automatik, tiada input manual (lihat kira_kesiagaan
   lupus       : dikecualikan daripada KPI
 """
 import datetime
+import math
 import re
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db.models import Count, OuterRef, Q, Subquery, Value
 from django.db.models.functions import Replace, Upper
@@ -330,3 +332,374 @@ def item_untuk(kenderaan):
     """Item semakan aktif yang berkaitan dengan jenis kenderaan ini."""
     return [i for i in ItemSemakanKesiagaan.objects.filter(aktif=True)
             if not i.jenis_kenderaan or i.jenis_kenderaan == kenderaan.jenis_kenderaan]
+
+
+# ── Visual 3D & Pemuka Kesiagaan Armada (Fasa K3) ──────────────────
+# Model 3D: Kenney Car Kit (lesen CC0) dalam home/static/home/model3d/. Bas guna model "delivery" (van kotak besar).
+MODEL_3D = {'ambulan': 'ambulance.glb', 'van': 'van.glb', 'kereta': 'sedan.glb', 'lori': 'truck.glb', 'bas': 'delivery.glb'}
+HAD_GARAJ = 12                    # bilangan maksimum kenderaan dalam paparan Garaj 3D
+_BULAN = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis']
+_BULAN_PENUH = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember']
+_BERAT_LABEL = {'kosong': 0, 'ok': 1, 'amaran': 2, 'bahaya': 3}
+_TAHAP_OPERASI = ('siaga', 'tindakan', 'tidak_siaga')
+
+
+def _label(kedudukan, teks, nilai, tahap):
+    return {'kedudukan': kedudukan, 'teks': teks, 'nilai': nilai, 'tahap': tahap}
+
+
+def _ringkas(teks, n):
+    teks = (teks or '').strip()
+    return teks if len(teks) <= n else teks[:n - 1].rstrip() + '…'
+
+
+def label_3d(k, semakan, tetapan, hari_ini=None):
+    """
+    Empat label terapung pada model 3D. FUNGSI TULEN: setiap nilai datang dari rekod kenderaan itu sendiri
+    (tiada nilai contoh). Peraturan amaran SAMA seperti kira_kesiagaan.
+    tahap: 'ok' | 'amaran' | 'bahaya' | 'kosong' (belum diisi / tidak berkaitan)
+    """
+    hari_ini = hari_ini or _hari_ini()
+    label = []
+
+    # Hadapan: odometer
+    odo = getattr(k, 'odometer_km', None)
+    if odo is not None:
+        bila = getattr(k, 'odometer_dikemaskini', None)
+        label.append(_label('hadapan', 'Odometer', f'{odo:,} km' + (f' · {_tarikh(bila)}' if bila else ''), 'ok'))
+    else:
+        label.append(_label('hadapan', 'Odometer', 'Belum diisi', 'kosong'))
+
+    # Atas: servis seterusnya (tarikh dan/atau kilometer - yang paling teruk menentukan warna)
+    bahagian, tahap = [], []
+    tarikh_servis = getattr(k, 'tarikh_servis_seterusnya', None)
+    if tarikh_servis:
+        baki = (tarikh_servis - hari_ini).days
+        if baki < 0:
+            bahagian.append(f'Tertunggak {-baki} hari')
+            tahap.append('bahaya')
+        elif baki <= tetapan.hari_amaran_servis:
+            bahagian.append(f'{_tarikh(tarikh_servis)} ({baki} hari lagi)' if baki else 'Jatuh tempoh hari ini')
+            tahap.append('amaran')
+        else:
+            bahagian.append(_tarikh(tarikh_servis))
+            tahap.append('ok')
+    km_servis = getattr(k, 'km_servis_seterusnya', None)
+    if km_servis:
+        if odo is None:
+            bahagian.append(f'pada {km_servis:,} km')
+            tahap.append('kosong')            # odometer tidak diketahui - tidak boleh dinilai
+        elif km_servis - odo <= 0:
+            bahagian.append(f'Tertunggak (had {km_servis:,} km)')
+            tahap.append('bahaya')
+        elif km_servis - odo <= tetapan.km_amaran_servis:
+            bahagian.append(f'{km_servis - odo:,} km lagi')
+            tahap.append('amaran')
+        else:
+            bahagian.append(f'pada {km_servis:,} km')
+            tahap.append('ok')
+    if bahagian:
+        label.append(_label('atas', 'Servis seterusnya', ' · '.join(bahagian), max(tahap, key=_BERAT_LABEL.get)))
+    else:
+        label.append(_label('atas', 'Servis seterusnya', 'Belum dijadualkan', 'amaran'))
+
+    # Belakang: semakan kesiagaan terakhir
+    if semakan:
+        tarikh = timezone_tarikh(semakan.tarikh)
+        umur = (hari_ini - tarikh).days
+        bila = 'hari ini' if umur <= 0 else f'{umur} hari lalu'
+        gagal_wajib, gagal_lain = semakan.item_gagal(wajib=True), semakan.item_gagal(wajib=False)
+        if gagal_wajib:
+            label.append(_label('belakang', 'Semakan terakhir', f'{len(gagal_wajib)} item wajib gagal · {bila}', 'bahaya'))
+        elif gagal_lain:
+            label.append(_label('belakang', 'Semakan terakhir', f'{len(gagal_lain)} item perlu perhatian · {bila}', 'amaran'))
+        elif k.jenis_kenderaan == 'ambulan' and umur > tetapan.hari_sah_semakan:
+            label.append(_label('belakang', 'Semakan terakhir', f'Lapuk · {bila}', 'amaran'))
+        else:
+            label.append(_label('belakang', 'Semakan terakhir', f'Semua OK · {bila}', 'ok'))
+    else:
+        label.append(_label('belakang', 'Semakan terakhir', 'Belum pernah', 'amaran' if k.jenis_kenderaan == 'ambulan' else 'kosong'))
+
+    # Sisi: kontrak syarikat penyelenggaraan
+    syarikat = getattr(k, 'syarikat_servis', None)
+    kontrak = status_kontrak(syarikat, hari_ini)
+    if kontrak == 'tiada':
+        label.append(_label('sisi', 'Kontrak servis', 'Tiada syarikat', 'kosong'))
+    else:
+        nama = _ringkas(syarikat.nama_syarikat, 26)
+        if kontrak == 'tamat':
+            label.append(_label('sisi', 'Kontrak servis', f'{nama} · tamat {_tarikh(syarikat.tarikh_tamat)}', 'amaran'))
+        elif kontrak == 'hampir_tamat':
+            label.append(_label('sisi', 'Kontrak servis', f'{nama} · {(syarikat.tarikh_tamat - hari_ini).days} hari lagi', 'amaran'))
+        else:
+            label.append(_label('sisi', 'Kontrak servis', f'{nama} · hingga {_tarikh(syarikat.tarikh_tamat)}', 'ok'))
+
+    if k.status == 'lupus':   # kenderaan lupus tidak dinilai: kekalkan nilai, buang amaran
+        for lb in label:
+            lb['tahap'] = 'kosong'
+    return label
+
+
+def data_3d(k, skop, tetapan, url_butiran, aset, hari_ini=None):
+    """
+    Data JSON untuk pemapar 3D (home/static/home/js/pemapar3d.js). FUNGSI TULEN.
+      k           : kenderaan dipilih, dengan k.kesiagaan & k.semakan_terkini (lihat lampir_kesiagaan)
+      skop        : semua kenderaan yang boleh dilihat pengguna (dengan k.kesiagaan) - sumber mod Garaj
+      url_butiran : fungsi pk -> URL halaman butiran kenderaan
+      aset        : {'tekstur': url, 'model': {jenis: url}} (URL fail statik)
+    Garaj: kenderaan lain di fasiliti yang sama (kecuali lupus), maksimum HAD_GARAJ; kenderaan semasa sentiasa ada.
+    """
+    def ringkas(x):
+        return {'id': x.pk, 'plat': x.no_pendaftaran,
+                'jenis': x.jenis_kenderaan if x.jenis_kenderaan in MODEL_3D else 'kereta',
+                'jenis_label': x.get_jenis_kenderaan_display(),
+                'tahap': x.kesiagaan['tahap'], 'label_tahap': x.kesiagaan['label'],
+                'utama': x.pk == k.pk, 'url': url_butiran(x.pk)}
+
+    utama = ringkas(k)
+    utama['label'] = label_3d(k, getattr(k, 'semakan_terkini', None), tetapan, hari_ini)
+    sama = [x for x in skop if x.profil_fasiliti_id == k.profil_fasiliti_id and x.pk != k.pk and x.status != 'lupus']
+    # Jika melebihi had: utamakan yang paling kritikal, kemudian susun ikut jenis & no. plat supaya kedudukan tetap
+    sama.sort(key=lambda x: (_KEUTAMAAN[x.kesiagaan['tahap']], x.no_pendaftaran))
+    garaj = sorted([k] + sama[:HAD_GARAJ - 1], key=lambda x: (x.jenis_kenderaan, x.no_pendaftaran))
+    asas = getattr(k.profil_fasiliti, 'maklumat_asas', None)
+    return {
+        'tekstur': aset['tekstur'],
+        'model': aset['model'],
+        'fasiliti': asas.nama_fasiliti if asas else '',
+        'utama': utama,
+        'garaj': [ringkas(x) for x in garaj] if len(garaj) > 1 else [],
+        'bil_sefasiliti': len(sama) + 1,
+    }
+
+
+# ── Pemuka Kesiagaan Armada ──
+
+def mula_tempoh_kos(hari_ini):
+    """Hari pertama bulan ke-11 sebelum bulan semasa (12 bulan termasuk bulan ini)."""
+    idx = hari_ini.year * 12 + hari_ini.month - 1 - 11
+    return datetime.date(idx // 12, idx % 12 + 1, 1)
+
+
+def mula_tempoh_semakan(hari_ini):
+    """Isnin minggu ke-11 sebelum minggu semasa (12 minggu termasuk minggu ini)."""
+    return hari_ini - datetime.timedelta(days=hari_ini.weekday() + 7 * 11)
+
+
+def _skala_atas(maks, integer=False):
+    """
+    Nilai atas paksi yang 'kemas', sekurang-kurangnya maks. Paksi ada 3 tik (0, separuh, atas).
+    Wang: 1 / 2 / 2.5 / 5 x 10^n.  Kiraan (integer): 2 / 4 / 6 / 10 x 10^n supaya tik tengah juga nombor bulat.
+    """
+    if not maks or maks <= 0:
+        return 2 if integer else 1
+    langkah = (2, 4, 6, 10) if integer else (1, 2, 2.5, 5, 10)
+    asas = 10 ** math.floor(math.log10(float(maks)))
+    if integer and asas < 1:
+        asas = 1
+    for f in langkah:
+        if f * asas >= maks:
+            return f * asas
+    return 10 * asas
+
+
+def _paksi(nilai, padat):
+    """Label tik paksi: penuh di bawah 10,000 (1,000 / 2,500); padat jika paksi mencecah 10,000 (10K / 2.5M)."""
+    if not padat:
+        return f'{nilai:,.0f}' if float(nilai).is_integer() else f'{nilai:,.1f}'
+    for had, akhiran in ((1_000_000, 'M'), (1_000, 'K')):
+        if nilai >= had:
+            n = nilai / had
+            return (f'{n:.0f}' if float(n).is_integer() else f'{n:.1f}') + akhiran
+    return f'{nilai:,.0f}'
+
+
+def _rm(n):
+    """RM 1,234.50"""
+    return f'RM {n:,.2f}'
+
+
+def _rm_ringkas(n):
+    """Nilai wang ringkas untuk kad & label terus: RM 9,876 / RM 12.3K / RM 1.2M (nilai penuh dalam jadual).
+    Dibundarkan separuh-ke-atas (RM 450.50 -> RM 451), bukan pembundaran bank."""
+    n = Decimal(str(n or 0))
+    if n < 10_000:
+        return f'RM {n.quantize(Decimal("1"), rounding=ROUND_HALF_UP):,}'
+    r, akhiran = (n / 1_000).quantize(Decimal('0.1'), rounding=ROUND_HALF_UP), 'K'
+    if r >= 1_000:                       # cth. 999,960 -> "RM 1M", bukan "RM 1000K"
+        r, akhiran = (n / 1_000_000).quantize(Decimal('0.1'), rounding=ROUND_HALF_UP), 'M'
+    teks = f'{r:f}'
+    return f'RM {teks[:-2] if teks.endswith(".0") else teks}{akhiran}'
+
+
+def _lajur(baldi, kunci_nilai, wang=False):
+    """Tambah 'tinggi' (% skala) & label paksi; tandakan nilai maksimum dan terkini untuk label terus."""
+    maks = max((b[kunci_nilai] for b in baldi), default=0)
+    atas = _skala_atas(maks, integer=not wang)
+    padat = atas >= 10_000
+    for i, b in enumerate(baldi):
+        b['tinggi'] = round(float(b[kunci_nilai]) * 100 / float(atas), 2) if b[kunci_nilai] else 0
+        b['label_terus'] = bool(b[kunci_nilai]) and (i == len(baldi) - 1 or b[kunci_nilai] == maks)
+    awalan = 'RM ' if wang else ''
+    return {'baldi': baldi, 'maks': maks, 'paksi': [awalan + _paksi(atas * f, padat) for f in (1, 0.5, 0)]}
+
+
+def data_pemuka(semua, kos_rekod, tarikh_semakan, label_negeri, tetapan, hari_ini=None):
+    """
+    Semua angka Pemuka Kesiagaan Armada. FUNGSI TULEN (tiada pertanyaan pangkalan data) supaya mudah diuji.
+      semua          : kenderaan dalam skop pengguna (dengan k.kesiagaan & k.semakan_terkini)
+      kos_rekod      : [(tarikh, kos)] rekod penyelenggaraan sejak mula_tempoh_kos(hari_ini)
+      tarikh_semakan : [datetime] tarikh semakan kesiagaan sejak mula_tempoh_semakan(hari_ini)
+      label_negeri   : {kod negeri: nama}
+    Kenderaan Lupus dikecualikan daripada semua peratus kesiagaan.
+    """
+    hari_ini = hari_ini or _hari_ini()
+    label_tahap = dict(TAHAP_KESIAGAAN)
+    rk = ringkasan_kesiagaan(semua)
+    operasi = [k for k in semua if k.kesiagaan['tahap'] != 'lupus']
+
+    def segmen(kiraan, nama=''):
+        # Peratus dibundar dengan round() - SAMA seperti kadar di seluruh sistem (ringkasan_kesiagaan),
+        # supaya label "Siaga 33%" pada bar sentiasa sepadan dengan kadar yang dipaparkan di tempat lain.
+        jumlah = sum(kiraan[t] for t in _TAHAP_OPERASI)
+        hasil = []
+        for t in _TAHAP_OPERASI:
+            if kiraan[t]:
+                pct = round(kiraan[t] * 100 / jumlah)
+                hasil.append({'kod': t, 'label': label_tahap[t], 'bil': kiraan[t], 'peratus': pct,
+                              'lebar': round(kiraan[t] * 100 / jumlah, 3),
+                              'tip': (f'{nama} · ' if nama else '') + f'{label_tahap[t]}: {kiraan[t]} kenderaan ({pct}%)'})
+        return hasil
+
+    # 1. Pecahan keseluruhan (bar tersegmen tinggi)
+    pecahan = segmen(rk) if rk['operasi'] else []
+
+    # 2. Ikut negeri: paling teruk dahulu (kadar siaga terendah, kemudian paling banyak Tidak Siaga)
+    kumpulan = {}
+    for k in operasi:
+        asas = getattr(k.profil_fasiliti, 'maklumat_asas', None)
+        kod = (getattr(asas, 'negeri', '') or '') if asas else ''
+        g = kumpulan.setdefault(kod, {'kod': kod, 'nama': label_negeri.get(kod, kod) if kod else 'Negeri tidak dinyatakan',
+                                      'siaga': 0, 'tindakan': 0, 'tidak_siaga': 0})
+        g[k.kesiagaan['tahap']] += 1
+    for g in kumpulan.values():
+        g['jumlah'] = g['siaga'] + g['tindakan'] + g['tidak_siaga']
+        g['kadar'] = round(g['siaga'] * 100 / g['jumlah'])
+        g['segmen'] = segmen(g, g['nama'])
+    negeri = sorted(kumpulan.values(), key=lambda g: (g['kadar'], -g['tidak_siaga'], g['nama']))
+
+    # 3. Kenderaan kritikal (Tidak Siaga) - paling banyak sebab merah dahulu
+    kritikal = sorted((k for k in operasi if k.kesiagaan['tahap'] == 'tidak_siaga'),
+                      key=lambda k: (-len(k.kesiagaan['merah']), k.no_pendaftaran))
+
+    # 4. Kos penyelenggaraan 12 bulan (bulan Malaysia)
+    mula = mula_tempoh_kos(hari_ini)
+    bulan = []
+    for n in range(12):
+        idx = mula.year * 12 + mula.month - 1 + n
+        t, b = idx // 12, idx % 12 + 1
+        bulan.append({'kunci': (t, b), 'label': f'{_BULAN[b - 1]} {str(t)[2:]}', 'label_penuh': f'{_BULAN_PENUH[b - 1]} {t}',
+                      'jumlah': 0, 'bil': 0})
+    ikut_bulan = {b['kunci']: b for b in bulan}
+    kos_jumlah, kos_bil = 0, 0
+    for tarikh, kos in kos_rekod:
+        b = ikut_bulan.get((tarikh.year, tarikh.month))
+        if b is None or tarikh > hari_ini:
+            continue
+        b['bil'] += 1
+        kos_bil += 1
+        if kos is not None:
+            b['jumlah'] += kos
+            kos_jumlah += kos
+
+    for b in bulan:
+        b['nilai_teks'] = _rm(b['jumlah'])
+        b['label_nilai'] = _rm_ringkas(b['jumlah'])
+        b['tip'] = f"{b['label_penuh']} · {_rm(b['jumlah'])} · {b['bil']} rekod"
+
+    # 5. Semakan kesiagaan 12 minggu (Isnin-Ahad, waktu Malaysia)
+    isnin = mula_tempoh_semakan(hari_ini)
+    minggu = [{'mula': isnin + datetime.timedelta(weeks=n), 'bil': 0} for n in range(12)]
+    for m in minggu:
+        m['label'] = m['mula'].strftime('%d/%m')
+        m['label_penuh'] = f"Minggu {_tarikh(m['mula'])} – {_tarikh(m['mula'] + datetime.timedelta(days=6))}"
+    for nilai in tarikh_semakan:
+        hari = timezone_tarikh(nilai)
+        n = (hari - isnin).days // 7
+        if 0 <= n < 12 and hari <= hari_ini:
+            minggu[n]['bil'] += 1
+    for m in minggu:
+        m['nilai_teks'] = m['label_nilai'] = str(m['bil'])
+        m['tip'] = f"{m['label_penuh']} · {m['bil']} semakan"
+
+    # 6. Umur armada (tahun Malaysia)
+    jalur_umur = [('0–5 tahun', 0, 5), ('6–10 tahun', 6, 10), ('11–15 tahun', 11, 15), ('Lebih 15 tahun', 16, None)]
+    umur = [{'label': l, 'bil': 0} for l, _, _ in jalur_umur]
+    jumlah_umur = 0
+    for k in operasi:
+        u = max(hari_ini.year - k.tahun_diterima, 0)
+        jumlah_umur += u
+        for i, (_, bawah, atas) in enumerate(jalur_umur):
+            if u >= bawah and (atas is None or u <= atas):
+                umur[i]['bil'] += 1
+                break
+    maks_umur = max((u['bil'] for u in umur), default=0)
+    for u in umur:
+        u['lebar'] = round(u['bil'] * 100 / maks_umur, 2) if maks_umur else 0
+        u['tip'] = f"{u['label']}: {u['bil']} kenderaan"
+
+    # 7. Ikut jenis kenderaan
+    jenis = []
+    for kod, nama in AsetKenderaan.JENIS:
+        kiraan = {t: 0 for t in _TAHAP_OPERASI}
+        for k in operasi:
+            if k.jenis_kenderaan == kod:
+                kiraan[k.kesiagaan['tahap']] += 1
+        bil = sum(kiraan.values())
+        if bil:
+            jenis.append(dict(kiraan, kod=kod, nama=nama, jumlah=bil, kadar=round(kiraan['siaga'] * 100 / bil),
+                              segmen=segmen(kiraan, nama)))
+
+    # 8. Kualiti data (rekod yang belum lengkap menjejaskan ketepatan status)
+    ambulans = [k for k in operasi if k.jenis_kenderaan == 'ambulan']
+
+    def tanpa_gps(k):
+        asas = getattr(k.profil_fasiliti, 'maklumat_asas', None)
+        return not (asas and asas.latitud and asas.longitud)
+
+    kualiti = [
+        {'kod': 'odometer', 'label': 'Bacaan odometer belum diisi', 'bil': sum(1 for k in operasi if k.odometer_km is None)},
+        {'kod': 'jadual', 'label': 'Jadual servis seterusnya belum diisi',
+         'bil': sum(1 for k in operasi if not k.tarikh_servis_seterusnya and not k.km_servis_seterusnya)},
+        {'kod': 'syarikat', 'label': 'Tiada syarikat penyelenggaraan', 'bil': sum(1 for k in operasi if not k.syarikat_servis_id)},
+        {'kod': 'semakan', 'label': 'Ambulans belum pernah disemak', 'bil': sum(1 for k in ambulans if not k.semakan_terkini)},
+        {'kod': 'lapuk', 'label': f'Ambulans: semakan melebihi {tetapan.hari_sah_semakan} hari',
+         'bil': sum(1 for k in ambulans if k.semakan_terkini
+                    and (hari_ini - timezone_tarikh(k.semakan_terkini.tarikh)).days > tetapan.hari_sah_semakan)},
+        {'kod': 'gps', 'label': 'Fasiliti pangkalan tanpa koordinat GPS', 'bil': sum(1 for k in operasi if tanpa_gps(k))},
+    ]
+
+    return {
+        'rk': rk,
+        'pecahan': pecahan,
+        'negeri': negeri,
+        'kritikal': kritikal[:10],
+        'bil_kritikal': len(kritikal),
+        'kos': _lajur(bulan, 'jumlah', wang=True),
+        'kos_jumlah': kos_jumlah,
+        'kos_jumlah_teks': _rm(kos_jumlah),
+        'kos_jumlah_ringkas': _rm_ringkas(kos_jumlah),
+        'kos_bil': kos_bil,
+        'kos_purata_teks': _rm(kos_jumlah / len(operasi)) if operasi and kos_jumlah else None,
+        'semakan': _lajur(minggu, 'bil'),
+        'semakan_jumlah': sum(m['bil'] for m in minggu),
+        'umur': umur,
+        'umur_purata': round(jumlah_umur / len(operasi), 1) if operasi else None,
+        'jenis': jenis,
+        'kualiti': kualiti,
+        'kualiti_isu': sum(1 for q in kualiti if q['bil']),
+        'jumlah_operasi': len(operasi),
+        'hari_ini': hari_ini,
+        'mula_kos': mula,
+        'mula_semakan': isnin,
+    }

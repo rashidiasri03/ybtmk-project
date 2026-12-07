@@ -29,7 +29,10 @@
                     <p class="text-slate-400 text-xs mt-0.5">Pemantauan status operasi, jadual penyelenggaraan dan kontrak servis aset KKM.</p>
                 </div>
             </div>
-            <div class="flex items-center gap-3">
+            <div class="flex flex-wrap items-center justify-end gap-3">
+                <a href="{% url 'home:pemuka_kenderaan' %}" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 px-4 py-2.5 rounded-xl text-sm font-bold transition inline-flex items-center gap-2" title="Pemuka Kesiagaan Armada">
+                    <i class="fas fa-chart-line text-blue-500"></i> Pemuka
+                </a>
                 <a href="{% url 'home:tugasan_kenderaan' %}" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 px-4 py-2.5 rounded-xl text-sm font-bold transition inline-flex items-center gap-2">
                     <i class="fas fa-clipboard-check text-amber-500"></i> Tugasan {% if rk.perlu_tindakan %}<span class="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[11px]">{{ rk.perlu_tindakan }}</span>{% endif %}
                 </a>

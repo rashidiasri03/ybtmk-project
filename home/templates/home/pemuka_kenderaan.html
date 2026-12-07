@@ -1,0 +1,372 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1.0">
+    <title>Pemuka Kesiagaan Armada | YBTMK</title>
+    <link rel="icon" type="image/png" href="{% static 'home/images/jata negara.png' %}">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        /* Peranan warna carta (palet status tetap + siri 1 + tangga ordinal biru) - satu tempat sahaja */
+        .viz {
+            color-scheme: light;
+            --permukaan: #ffffff; --grid: #e2e8f0; --paksi: #cbd5e1;
+            --baik: #0aac23; --amaran: #fbb315; --kritikal: #dc3c3d;
+            --siri-1: #257de0; --siri-1-trek: #cce3fd;
+            --ord-1: #84b9f3; --ord-2: #338ced; --ord-3: #1b64be; --ord-4: #0e3d7e;
+        }
+        .kad { background: var(--permukaan); border: 1px solid #e2e8f0; border-radius: 1rem; padding: 1.25rem; box-shadow: 0 1px 2px rgba(15,23,42,.04); }
+        .kad-tajuk { font-size: .8rem; font-weight: 800; color: #1e293b; }
+        .kad-sub { font-size: .7rem; color: #64748b; margin-top: 2px; }
+        .label-tile { font-size: .75rem; font-weight: 700; color: #64748b; }
+        .nilai-tile { font-size: 1.875rem; line-height: 2.25rem; font-weight: 800; color: #0f172a; letter-spacing: -.01em; }
+        .hero { font-size: 3.5rem; line-height: 1; font-weight: 800; color: #0f172a; letter-spacing: -.02em; }
+        .tabular { font-variant-numeric: tabular-nums; }
+
+        /* Swatch & isyarat status: warna sentiasa bersama ikon + label */
+        .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; flex: none; }
+        .sw-siaga, .seg-siaga, .blok-siaga { background: var(--baik); }
+        .sw-tindakan, .seg-tindakan, .blok-tindakan { background: var(--amaran); }
+        .sw-tidak_siaga, .seg-tidak_siaga, .blok-tidak_siaga { background: var(--kritikal); }
+        .ikon-siaga { color: var(--baik); } .ikon-tindakan { color: #d97706; } .ikon-tidak_siaga { color: var(--kritikal); }
+        .legenda { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .72rem; font-weight: 600; color: #475569; }
+        .legenda li { display: inline-flex; align-items: center; gap: 6px; }
+
+        /* Bar tersegmen tinggi (satu keseluruhan, <= 3 bahagian) */
+        .seg-tinggi { display: flex; gap: 2px; height: 28px; }
+        .blok { border-radius: 4px; display: flex; align-items: center; padding: 0 8px; min-width: 3px; font-size: .72rem; font-weight: 800; color: #fff; outline: none; }
+        .blok-tindakan { color: #0b0b0b; }
+        .blok:hover, .blok:focus-visible, .seg:hover, .seg:focus-visible { filter: brightness(1.08); box-shadow: 0 0 0 2px #fff, 0 0 0 4px #1e293b; position: relative; z-index: 1; }
+
+        /* Bar bertindan mendatar (ikut negeri) & bar tersegmen nipis (ikut jenis) */
+        .baris-stack { display: grid; grid-template-columns: minmax(92px, 32%) 1fr 42px; align-items: center; gap: 10px; padding: 5px 0; }
+        .trek-stack { display: flex; gap: 2px; height: 14px; }
+        .seg { min-width: 3px; outline: none; }
+        .trek-stack > .seg:last-child { border-radius: 0 4px 4px 0; }
+        .paksi-stack { display: grid; grid-template-columns: minmax(92px, 32%) 1fr 42px; gap: 10px; margin-top: 4px; }
+        .paksi-stack div { display: flex; justify-content: space-between; border-top: 1px solid var(--paksi); padding-top: 3px; font-size: .65rem; color: #64748b; }
+        .trek-nipis { display: flex; gap: 2px; height: 8px; }
+        .trek-nipis > .seg:first-child { border-radius: 999px 0 0 999px; }
+        .trek-nipis > .seg:last-child { border-radius: 0 999px 999px 0; }
+        .trek-nipis > .seg:only-child { border-radius: 999px; }
+
+        /* Meter (trek = langkah lebih cerah tangga yang sama) */
+        .meter { height: 8px; border-radius: 999px; background: var(--siri-1-trek); overflow: hidden; }
+        .meter > div { height: 100%; background: var(--siri-1); border-radius: 999px; }
+
+        /* Carta lajur (kos & semakan) */
+        .carta-lajur { padding-left: 64px; padding-top: 18px; }
+        .plot { position: relative; height: 160px; border-bottom: 1px solid var(--paksi); }
+        .garis-y { position: absolute; left: 0; right: 0; border-top: 1px solid var(--grid); }
+        .garis-y:last-child { border-top-color: transparent; }
+        .tik-y { position: absolute; right: calc(100% + 8px); top: -7px; font-size: .65rem; color: #64748b; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .slot-slot { position: absolute; inset: 0; display: flex; }
+        .slot { flex: 1 1 0; min-width: 0; height: 100%; position: relative; display: flex; align-items: flex-end; justify-content: center; outline: none; cursor: default; }
+        .slot:hover, .slot:focus-visible { background: rgba(37,125,224,.06); }
+        .slot:focus-visible { box-shadow: inset 0 0 0 2px #1e293b; }
+        .kol { width: min(24px, 62%); background: var(--siri-1); border-radius: 4px 4px 0 0; }
+        .slot:hover .kol, .slot:focus-visible .kol { filter: brightness(1.12); }
+        .label-kol { position: absolute; left: 50%; transform: translateX(-50%); font-size: .65rem; font-weight: 700; color: #1e293b; white-space: nowrap; }
+        .paksi-x { display: flex; margin-top: 5px; }
+        .paksi-x span { flex: 1 1 0; min-width: 0; text-align: center; font-size: .62rem; color: #64748b; white-space: nowrap; }
+        @media (max-width: 480px) { .paksi-x span:nth-last-child(even) { visibility: hidden; } }   /* label terkini sentiasa kelihatan */
+
+        /* Bar mendatar (umur armada) */
+        .baris-bar { display: grid; grid-template-columns: 96px 1fr 30px; align-items: center; gap: 10px; padding: 4px 0; }
+        .bar { height: 14px; border-radius: 0 4px 4px 0; min-width: 0; outline: none; }
+        .bar:hover, .bar:focus-visible { filter: brightness(1.1); box-shadow: 0 0 0 2px #fff, 0 0 0 4px #1e293b; }
+
+        /* Jadual (setara aksesibiliti setiap carta) */
+        details.jadual summary { cursor: pointer; font-size: .7rem; font-weight: 700; color: #1d4ed8; margin-top: 12px; width: max-content; }
+        details.jadual table { width: 100%; margin-top: 8px; font-size: .72rem; border-collapse: collapse; }
+        details.jadual th { text-align: left; font-weight: 700; color: #64748b; padding: 4px 6px; border-bottom: 1px solid #e2e8f0; }
+        details.jadual td { padding: 4px 6px; border-bottom: 1px solid #f1f5f9; color: #334155; font-variant-numeric: tabular-nums; }
+        details.jadual td.n, details.jadual th.n { text-align: right; }
+
+        /* Tooltip tunggal */
+        #tip { position: fixed; z-index: 60; pointer-events: none; background: #0f172a; color: #fff; font-size: .72rem; font-weight: 600;
+               padding: 6px 9px; border-radius: 8px; max-width: 260px; box-shadow: 0 6px 20px rgba(15,23,42,.25); opacity: 0; transition: opacity .12s; }
+        #tip.nampak { opacity: 1; }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen antialiased">
+    {% if is_tm %}{% include 'home/_topbar_tm.html' with aktif='aset' %}{% endif %}
+    <nav class="bg-white border-b border-slate-200{% if not is_tm %} sticky top-0 z-40{% endif %}" aria-label="Pemuka kesiagaan">
+        <div class="max-w-7xl mx-auto px-4 h-14 flex items-center gap-3">
+            {% if not is_tm %}{% include 'home/_butang_menu.html' %}{% endif %}
+            <div class="min-w-0 flex-1">
+                <h1 class="text-sm font-extrabold text-slate-800 truncate">{% if is_tm %}Aset Kenderaan · {% endif %}Pemuka Kesiagaan Armada</h1>
+                <p class="text-[11px] text-slate-500 truncate">{% if is_admin or is_tm %}Semua fasiliti{% else %}Fasiliti seliaan anda{% endif %} · dikira {{ dikira_pada }}</p>
+            </div>
+            <a href="{% url 'home:paparan_kenderaan' %}" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 shrink-0" title="Paparan 3D & senarai kenderaan"><i class="fas fa-cube sm:mr-1"></i><span class="hidden sm:inline">Paparan 3D</span></a>
+            {% if is_admin %}<a href="{% url 'home:aset_kenderaan_list' %}" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 shrink-0" title="Jadual penuh"><i class="fas fa-table sm:mr-1"></i><span class="hidden sm:inline">Jadual</span></a>{% endif %}
+            {% if not is_tm %}<a href="{% url 'home:tugasan_kenderaan' %}" class="px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-xs font-bold text-amber-900 shrink-0" title="Tugasan kenderaan"><i class="fas fa-clipboard-check sm:mr-1"></i><span class="hidden sm:inline">Tugasan</span>{% if p.rk.perlu_tindakan %} <span class="tabular">{{ p.rk.perlu_tindakan }}</span>{% endif %}</a>{% endif %}
+        </div>
+    </nav>
+
+    <main class="viz max-w-7xl mx-auto px-4 py-5 space-y-4">
+        {% for msg in messages %}
+        <div class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium {% if msg.tags == 'success' %}bg-green-50 border border-green-200 text-green-700{% else %}bg-red-50 border border-red-200 text-red-700{% endif %}">{{ msg }}</div>
+        {% endfor %}
+
+        {% if not p.jumlah_operasi %}
+        <div class="kad text-center py-12">
+            <i class="fas fa-truck-loading text-4xl text-slate-300 mb-3"></i>
+            <h2 class="text-lg font-bold text-slate-600">Tiada kenderaan operasi dalam skop anda</h2>
+            <p class="text-sm text-slate-400 mt-1">{% if p.rk.lupus %}{{ p.rk.lupus }} kenderaan berstatus Lupus (tidak dikira).{% else %}Angka akan dipaparkan sebaik sahaja kenderaan didaftarkan.{% endif %}</p>
+        </div>
+        {% else %}
+
+        <!-- Baris 1: angka utama -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-4" aria-label="Angka utama">
+            <article class="kad lg:col-span-5">
+                <h2 class="label-tile">Kesiagaan armada</h2>
+                <div class="flex items-end gap-3 mt-1">
+                    <p class="hero">{{ p.rk.kadar }}%</p>
+                    <p class="text-xs text-slate-500 pb-1.5 leading-snug"><b class="text-slate-700">{{ p.rk.siaga }}</b> daripada <b class="text-slate-700">{{ p.rk.operasi }}</b> kenderaan operasi Siaga</p>
+                </div>
+                <div class="seg-tinggi mt-4" role="group" aria-label="Pecahan kesiagaan {{ p.rk.operasi }} kenderaan operasi">
+                    {% for s in p.pecahan %}
+                    <div class="blok blok-{{ s.kod }}" style="flex:{{ s.bil }} 1 0" tabindex="0" data-tip="{{ s.tip }}" aria-label="{{ s.tip }}">{% if s.lebar >= 12 %}<span>{{ s.peratus }}%</span>{% endif %}</div>
+                    {% endfor %}
+                </div>
+                <ul class="legenda mt-3">
+                    {% for s in p.pecahan %}<li><span class="sw sw-{{ s.kod }}"></span><i class="fas {% if s.kod == 'siaga' %}fa-check-circle{% elif s.kod == 'tindakan' %}fa-exclamation-triangle{% else %}fa-times-circle{% endif %} ikon-{{ s.kod }}" aria-hidden="true"></i>{{ s.label }} <b class="text-slate-800 tabular">{{ s.bil }}</b></li>{% endfor %}
+                </ul>
+                {% if p.rk.lupus %}<p class="text-[11px] text-slate-400 mt-2">{{ p.rk.lupus }} kenderaan Lupus tidak dikira.</p>{% endif %}
+            </article>
+
+            <div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <article class="kad flex flex-col">
+                    <h2 class="label-tile">Kesiagaan ambulans</h2>
+                    {% if p.rk.ambulan %}
+                    <p class="nilai-tile mt-1">{{ p.rk.kadar_ambulan }}%</p>
+                    <p class="text-[11px] text-slate-500">{{ p.rk.ambulan_siaga }} daripada {{ p.rk.ambulan }} ambulans siaga</p>
+                    <div class="meter mt-auto" role="meter" aria-label="Kesiagaan ambulans" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ p.rk.kadar_ambulan }}"><div style="width:{{ p.rk.kadar_ambulan }}%"></div></div>
+                    {% else %}
+                    <p class="nilai-tile mt-1 text-slate-300">—</p>
+                    <p class="text-[11px] text-slate-500">Tiada ambulans operasi dalam skop</p>
+                    {% endif %}
+                </article>
+                <article class="kad">
+                    <h2 class="label-tile">Perlu tindakan</h2>
+                    <p class="nilai-tile mt-1">{{ p.rk.perlu_tindakan }}</p>
+                    <ul class="text-[11px] text-slate-600 space-y-0.5 mt-1">
+                        <li class="flex items-center gap-1.5"><i class="fas fa-times-circle ikon-tidak_siaga" aria-hidden="true"></i><b class="tabular">{{ p.rk.tidak_siaga }}</b> Tidak Siaga</li>
+                        <li class="flex items-center gap-1.5"><i class="fas fa-exclamation-triangle ikon-tindakan" aria-hidden="true"></i><b class="tabular">{{ p.rk.tindakan }}</b> Perlu Tindakan</li>
+                    </ul>
+                    <p class="text-[11px] text-slate-500 mt-2 pt-2 border-t border-slate-100">Kontrak servis: <b>{{ kpi.kontrak_tamat }}</b> tamat · <b>{{ kpi.kontrak_hampir }}</b> hampir tamat</p>
+                </article>
+                <article class="kad">
+                    <h2 class="label-tile">Kos penyelenggaraan</h2>
+                    <p class="nilai-tile mt-1" title="{{ p.kos_jumlah_teks }}">{{ p.kos_jumlah_ringkas }}</p>
+                    <p class="text-[11px] text-slate-500">12 bulan · {{ p.kos_bil }} rekod</p>
+                    {% if p.kos_purata_teks %}<p class="text-[11px] text-slate-500 mt-2 pt-2 border-t border-slate-100">Purata <b class="text-slate-700">{{ p.kos_purata_teks }}</b> setiap kenderaan operasi</p>{% endif %}
+                </article>
+            </div>
+        </section>
+
+        <!-- Baris 2: ikut negeri & senarai kritikal -->
+        <section class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            <article class="kad">
+                <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
+                    <div>
+                        <h2 class="kad-tajuk">Kesiagaan ikut negeri</h2>
+                        <p class="kad-sub">Peratus kenderaan operasi · kadar Siaga terendah di atas</p>
+                    </div>
+                    <ul class="legenda">
+                        <li><span class="sw sw-siaga"></span><i class="fas fa-check-circle ikon-siaga" aria-hidden="true"></i>Siaga</li>
+                        <li><span class="sw sw-tindakan"></span><i class="fas fa-exclamation-triangle ikon-tindakan" aria-hidden="true"></i>Perlu Tindakan</li>
+                        <li><span class="sw sw-tidak_siaga"></span><i class="fas fa-times-circle ikon-tidak_siaga" aria-hidden="true"></i>Tidak Siaga</li>
+                    </ul>
+                </div>
+                <div>
+                    {% for g in p.negeri %}
+                    <div class="baris-stack">
+                        <p class="text-xs text-slate-700 truncate" title="{{ g.nama }} · {{ g.jumlah }} kenderaan"><span class="font-semibold">{{ g.nama }}</span> <span class="text-slate-400 tabular">· {{ g.jumlah }}</span></p>
+                        <div class="trek-stack" role="group" aria-label="{{ g.nama }}: {{ g.kadar }}% Siaga">
+                            {% for s in g.segmen %}<div class="seg seg-{{ s.kod }}" style="flex:{{ s.bil }} 1 0" tabindex="0" data-tip="{{ s.tip }}" aria-label="{{ s.tip }}"></div>{% endfor %}
+                        </div>
+                        <p class="text-xs font-bold text-slate-800 text-right tabular">{{ g.kadar }}%</p>
+                    </div>
+                    {% endfor %}
+                    <div class="paksi-stack" aria-hidden="true"><span></span><div><span>0%</span><span>50%</span><span>100%</span></div><span></span></div>
+                </div>
+                <details class="jadual">
+                    <summary>Lihat jadual</summary>
+                    <table>
+                        <thead><tr><th>Negeri</th><th class="n">Siaga</th><th class="n">Perlu Tindakan</th><th class="n">Tidak Siaga</th><th class="n">Jumlah</th><th class="n">% Siaga</th></tr></thead>
+                        <tbody>{% for g in p.negeri %}<tr><td>{{ g.nama }}</td><td class="n">{{ g.siaga }}</td><td class="n">{{ g.tindakan }}</td><td class="n">{{ g.tidak_siaga }}</td><td class="n">{{ g.jumlah }}</td><td class="n">{{ g.kadar }}%</td></tr>{% endfor %}</tbody>
+                    </table>
+                </details>
+            </article>
+
+            <article class="kad flex flex-col">
+                <div class="mb-2">
+                    <h2 class="kad-tajuk">Kenderaan Tidak Siaga</h2>
+                    <p class="kad-sub">{{ p.bil_kritikal }} kenderaan · paling banyak isu di atas</p>
+                </div>
+                {% if p.kritikal %}
+                <ol class="divide-y divide-slate-100">
+                    {% for k in p.kritikal %}
+                    <li class="py-2.5 flex gap-3">
+                        <i class="fas fa-times-circle ikon-tidak_siaga mt-0.5" aria-hidden="true"></i>
+                        <div class="min-w-0 flex-1">
+                            <p class="text-xs"><a href="{% url 'home:detail_kenderaan' k.pk %}" class="font-extrabold text-slate-800 hover:text-blue-700">{{ k.no_pendaftaran }}</a>
+                               <span class="text-slate-500">· {{ k.get_jenis_kenderaan_display }} · {{ k.profil_fasiliti.maklumat_asas.nama_fasiliti }}</span></p>
+                            <p class="text-[12px] text-red-700 mt-0.5">{{ k.kesiagaan.merah.0 }}{% if k.kesiagaan.merah|length > 1 %} <span class="text-slate-500">(+{{ k.kesiagaan.merah|length|add:"-1" }} isu lagi)</span>{% endif %}</p>
+                        </div>
+                    </li>
+                    {% endfor %}
+                </ol>
+                {% if p.bil_kritikal > 10 %}<p class="text-[11px] text-slate-500 mt-2">… dan {{ p.bil_kritikal|add:"-10" }} kenderaan lagi.</p>{% endif %}
+                {% else %}
+                <div class="flex-1 flex flex-col items-center justify-center text-center py-8">
+                    <i class="fas fa-check-circle text-3xl ikon-siaga mb-2" aria-hidden="true"></i>
+                    <p class="text-sm font-bold text-slate-700">Tiada kenderaan Tidak Siaga</p>
+                </div>
+                {% endif %}
+                <div class="mt-auto pt-3">
+                    {% if not is_tm %}<a href="{% url 'home:tugasan_kenderaan' %}" class="text-xs font-bold text-blue-700 hover:text-blue-900">Buka senarai tugasan <i class="fas fa-arrow-right text-[10px]"></i></a>
+                    {% else %}<a href="{% url 'home:paparan_kenderaan' %}" class="text-xs font-bold text-blue-700 hover:text-blue-900">Lihat semua kenderaan <i class="fas fa-arrow-right text-[10px]"></i></a>{% endif %}
+                </div>
+            </article>
+        </section>
+
+        <!-- Baris 3: aliran 12 bulan / 12 minggu -->
+        <section class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            <article class="kad">
+                <h2 class="kad-tajuk">Kos penyelenggaraan sebulan</h2>
+                <p class="kad-sub">{{ p.kos.baldi.0.label_penuh }} – {{ p.kos.baldi.11.label_penuh }} · jumlah {{ p.kos_jumlah_teks }}</p>
+                {% if p.kos_bil %}
+                {% include 'home/_carta_lajur.html' with carta=p.kos nama='Kos penyelenggaraan sebulan' %}
+                {% else %}
+                <p class="text-sm text-slate-400 italic py-10 text-center">Belum ada rekod penyelenggaraan dalam tempoh 12 bulan.</p>
+                {% endif %}
+                <details class="jadual">
+                    <summary>Lihat jadual</summary>
+                    <table>
+                        <thead><tr><th>Bulan</th><th class="n">Rekod</th><th class="n">Kos</th></tr></thead>
+                        <tbody>{% for b in p.kos.baldi %}<tr><td>{{ b.label_penuh }}</td><td class="n">{{ b.bil }}</td><td class="n">{{ b.nilai_teks }}</td></tr>{% endfor %}</tbody>
+                    </table>
+                </details>
+            </article>
+            <article class="kad">
+                <h2 class="kad-tajuk">Semakan kesiagaan seminggu</h2>
+                <p class="kad-sub">12 minggu terakhir (Isnin – Ahad) · jumlah {{ p.semakan_jumlah }} semakan</p>
+                {% if p.semakan_jumlah %}
+                {% include 'home/_carta_lajur.html' with carta=p.semakan nama='Semakan kesiagaan seminggu' %}
+                {% else %}
+                <p class="text-sm text-slate-400 italic py-10 text-center">Belum ada semakan kesiagaan dalam tempoh 12 minggu.</p>
+                {% endif %}
+                <details class="jadual">
+                    <summary>Lihat jadual</summary>
+                    <table>
+                        <thead><tr><th>Minggu</th><th class="n">Semakan</th></tr></thead>
+                        <tbody>{% for m in p.semakan.baldi %}<tr><td>{{ m.label_penuh }}</td><td class="n">{{ m.bil }}</td></tr>{% endfor %}</tbody>
+                    </table>
+                </details>
+            </article>
+        </section>
+
+        <!-- Baris 4: umur, jenis, kualiti data -->
+        <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <article class="kad">
+                <h2 class="kad-tajuk">Umur armada</h2>
+                <p class="kad-sub">Kenderaan operasi · purata {{ p.umur_purata }} tahun</p>
+                <div class="mt-3">
+                    {% for u in p.umur %}
+                    <div class="baris-bar">
+                        <p class="text-xs text-slate-700">{{ u.label }}</p>
+                        <div><div class="bar" style="width:{{ u.lebar|stringformat:'.2f' }}%;background:var(--ord-{{ forloop.counter }})" tabindex="0" data-tip="{{ u.tip }}" aria-label="{{ u.tip }}"></div></div>
+                        <p class="text-xs font-bold text-slate-800 text-right tabular">{{ u.bil }}</p>
+                    </div>
+                    {% endfor %}
+                </div>
+            </article>
+
+            <article class="kad">
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                        <h2 class="kad-tajuk">Ikut jenis kenderaan</h2>
+                        <p class="kad-sub">Bilangan Siaga daripada jumlah operasi</p>
+                    </div>
+                </div>
+                <ul class="mt-3 space-y-3">
+                    {% for j in p.jenis %}
+                    <li>
+                        <div class="flex items-baseline justify-between text-xs">
+                            <span class="font-semibold text-slate-700">{{ j.nama }} <span class="text-slate-400 font-normal tabular">· {{ j.jumlah }}</span></span>
+                            <span class="text-slate-600"><b class="text-slate-800 tabular">{{ j.siaga }}/{{ j.jumlah }}</b> siaga ({{ j.kadar }}%)</span>
+                        </div>
+                        <div class="trek-nipis mt-1.5" role="group" aria-label="{{ j.nama }}: {{ j.siaga }} Siaga, {{ j.tindakan }} Perlu Tindakan, {{ j.tidak_siaga }} Tidak Siaga">
+                            {% for s in j.segmen %}<div class="seg seg-{{ s.kod }}" style="flex:{{ s.bil }} 1 0" tabindex="0" data-tip="{{ s.tip }}" aria-label="{{ s.tip }}"></div>{% endfor %}
+                        </div>
+                    </li>
+                    {% endfor %}
+                </ul>
+                <ul class="legenda mt-4">
+                    <li><span class="sw sw-siaga"></span>Siaga</li><li><span class="sw sw-tindakan"></span>Perlu Tindakan</li><li><span class="sw sw-tidak_siaga"></span>Tidak Siaga</li>
+                </ul>
+            </article>
+
+            <article class="kad">
+                <h2 class="kad-tajuk">Kualiti data</h2>
+                <p class="kad-sub">Rekod belum lengkap menjejaskan ketepatan status kesiagaan</p>
+                <ul class="mt-3 divide-y divide-slate-100">
+                    {% for q in p.kualiti %}
+                    <li class="py-2 flex items-center gap-2.5 text-xs">
+                        {% if q.bil %}<i class="fas fa-exclamation-triangle ikon-tindakan w-4 text-center" aria-hidden="true"></i>{% else %}<i class="fas fa-check-circle ikon-siaga w-4 text-center" aria-hidden="true"></i>{% endif %}
+                        <span class="flex-1 text-slate-700">{{ q.label }}</span>
+                        {% if q.bil %}<b class="text-slate-800 tabular">{{ q.bil }}</b>{% else %}<span class="text-[11px] font-semibold text-slate-500">Lengkap</span>{% endif %}
+                    </li>
+                    {% endfor %}
+                </ul>
+            </article>
+        </section>
+        {% endif %}
+
+        <p class="text-[11px] text-slate-400 text-center leading-relaxed">
+            Semua angka dikira terus daripada rekod pangkalan data pada {{ dikira_pada }} (waktu Malaysia). Kenderaan Lupus tidak dikira dalam peratus kesiagaan.
+            Status kesiagaan: semakan ambulans sah {{ tetapan.hari_sah_semakan }} hari · amaran servis {{ tetapan.hari_amaran_servis }} hari / {{ tetapan.km_amaran_servis }} km{% if boleh_tetapan %} · <a class="text-blue-600" href="{% url 'home:tetapan_kesiagaan' %}">Ubah tetapan</a>{% endif %}.
+            Graf trend peratus kesiagaan dari masa ke masa memerlukan rekod harian dan belum direkodkan.
+        </p>
+    </main>
+
+    <div id="tip" role="tooltip" aria-hidden="true"></div>
+    <script>
+    // Tooltip: satu elemen, isi dengan textContent sahaja. Nilai yang sama juga ada dalam jadual & label (tooltip tidak menyorok data).
+    (function () {
+        var tip = document.getElementById('tip');
+        function tunjuk(el, x, y) {
+            tip.textContent = el.getAttribute('data-tip');
+            tip.classList.add('nampak');
+            var r = tip.getBoundingClientRect(), lebar = window.innerWidth;
+            if (x === undefined) { var b = el.getBoundingClientRect(); x = b.left + b.width / 2; y = b.top; }
+            var kiri = Math.min(Math.max(8, x - r.width / 2), lebar - r.width - 8);
+            var atas = y - r.height - 10;
+            if (atas < 8) atas = y + 18;
+            tip.style.left = kiri + 'px';
+            tip.style.top = atas + 'px';
+        }
+        function sorok() { tip.classList.remove('nampak'); }
+        document.addEventListener('pointermove', function (e) {
+            var el = e.target.closest ? e.target.closest('[data-tip]') : null;
+            if (el) tunjuk(el, e.clientX, e.clientY); else sorok();
+        });
+        document.addEventListener('focusin', function (e) {
+            var el = e.target.closest ? e.target.closest('[data-tip]') : null;
+            if (el) tunjuk(el); else sorok();
+        });
+        document.addEventListener('focusout', sorok);
+        document.addEventListener('scroll', sorok, true);
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') sorok(); });
+    })();
+    </script>
+    {% include 'home/_laci_menu.html' %}
+</body>
+</html>
