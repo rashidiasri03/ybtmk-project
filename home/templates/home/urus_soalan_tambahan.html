@@ -98,9 +98,12 @@
                                 {% if s.is_wajib %}&bull; <span class="text-rose-500 font-bold">Wajib</span>{% endif %}
                             </p>
                         </div>
-                        <a href="{% url 'home:padam_soalan_tambahan' s.pk %}" onclick="return confirm('Adakah anda pasti mahu memadam soalan ini?')" class="text-slate-300 hover:text-red-500 p-2 rounded-lg transition">
-                            <i class="fas fa-trash"></i>
-                        </a>
+                        <form method="post" action="{% url 'home:padam_soalan_tambahan' s.pk %}" onsubmit="return confirm('Adakah anda pasti mahu memadam soalan ini?')">
+                            {% csrf_token %}
+                            <button type="submit" title="Padam" class="text-slate-300 hover:text-red-500 p-2 rounded-lg transition">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </form>
                     </div>
                     {% empty %}
                     <p class="text-xs text-slate-400 italic text-center py-8">Tiada soalan tambahan dicipta lagi.</p>

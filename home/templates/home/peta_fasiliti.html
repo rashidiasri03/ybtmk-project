@@ -542,7 +542,7 @@ function renderPanel(indices) {
             <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:6px;">
                 <div style="display:flex;align-items:flex-start;gap:6px;min-width:0;flex-wrap:wrap;">
                     <span style="width:7px;height:7px;border-radius:50%;background:${dotColor};flex-shrink:0;margin-top:3px;"></span>
-                    <p class="nama" style="color:${hasGps ? '#1e293b' : '#94a3b8'}">${f.nama}</p>${gpsBadge}
+                    <p class="nama" style="color:${hasGps ? '#1e293b' : '#94a3b8'}">${esc(f.nama)}</p>${gpsBadge}
                 </div>
                 <a href="/profiling/${f.pk}/detail/" onclick="event.stopPropagation()" title="Lihat laporan"
                    style="flex-shrink:0;padding:3px 7px;border-radius:6px;background:#eff6ff;color:#2563eb;font-size:.6rem;font-weight:700;text-decoration:none;border:1px solid #bfdbfe;transition:background .12s;white-space:nowrap;"
@@ -550,7 +550,7 @@ function renderPanel(indices) {
                     Laporan
                 </a>
             </div>
-            <p class="sub" style="padding-left:13px;">${f.daerah} · ${f.negeri}</p>
+            <p class="sub" style="padding-left:13px;">${esc(f.daerah)} · ${esc(f.negeri)}</p>
         </div>`;
     }
     panelList.innerHTML = html;
@@ -713,10 +713,10 @@ function cell(label, val, full) {
     if (val === 'Ya')     display = `<span class="badge-ya"><i class="fas fa-check" style="font-size:.5rem;"></i> Ya</span>`;
     else if (val === 'Tidak') display = `<span class="badge-tidak"><i class="fas fa-times" style="font-size:.5rem;"></i> Tidak</span>`;
     else if (isEmpty)    display = `<span class="empty">\u2014</span>`;
-    else                 display = val;
+    else                 display = esc(val);
     const fullCls = full ? ' drawer-cell-full' : '';
     return `<div class="drawer-cell${fullCls}">
-        <div class="drawer-cell-label">${label}</div>
+        <div class="drawer-cell-label">${esc(label)}</div>
         <div class="drawer-cell-val">${display}</div>
     </div>`;
 }
@@ -857,7 +857,8 @@ function simpanLawatan(e, pk) {
     formData.append('tarikh_lawatan', document.getElementById('input-tarikh').value);
     formData.append('catatan', document.getElementById('input-catatan').value);
 
-    fetch(`/profiling/${pk}/lawatan/`, { method: 'POST', body: formData })
+    fetch(`/profiling/${pk}/lawatan/`, { method: 'POST', body: formData, credentials: 'same-origin',
+                                         headers: { 'X-CSRFToken': '{{ csrf_token }}' } })
         .then(res => res.json())
         .then(data => {
             if(data.status === 'success') {

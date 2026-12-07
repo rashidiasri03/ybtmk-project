@@ -89,5 +89,4 @@ urlpatterns = [
     path('superadmin/semak-storan/', views.semak_storan, name='semak_storan'),
 
     # Masalah ketiadaan Shell render & Firewall Bluehost
-    path('auto-fix-db/', views.auto_fix_db, name='auto_fix_db'),
 ]

@@ -697,6 +697,12 @@
 <script id="fasiliti-data" type="application/json">{{ fasiliti_json|safe }}</script>
 
 <script>
+// Lepaskan aksara HTML sebelum data (nama fasiliti dsb.) dimasukkan ke dalam innerHTML / popup
+function esc(v) {
+    return String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g,
+        c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+}
+
 // All facilities data
 let ALL_FASILITI = [];
 let FILTERED_FASILITI = [];
@@ -985,8 +991,8 @@ function loadMoreFasiliti() {
         const item = document.createElement('div');
         item.className = 'dropdown-item';
         item.innerHTML = `
-            <div class="dropdown-item-name">${f.nama}</div>
-            <div class="dropdown-item-info">${f.daerah || '-'}, ${f.negeri || '-'} • ${f.jenis || '-'}</div>
+            <div class="dropdown-item-name">${esc(f.nama)}</div>
+            <div class="dropdown-item-info">${esc(f.daerah || '-')}, ${esc(f.negeri || '-')} • ${esc(f.jenis || '-')}</div>
         `;
         item.onclick = function() { selectFasiliti(f); };
         list.appendChild(item);
@@ -1057,8 +1063,8 @@ function renderNextBatch(list) {
         const item = document.createElement('div');
         item.className = 'dropdown-item';
         item.innerHTML = `
-            <div class="dropdown-item-name">${f.nama}</div>
-            <div class="dropdown-item-info">${f.daerah || '-'}, ${f.negeri || '-'} • ${f.jenis || '-'}</div>
+            <div class="dropdown-item-name">${esc(f.nama)}</div>
+            <div class="dropdown-item-info">${esc(f.daerah || '-')}, ${esc(f.negeri || '-')} • ${esc(f.jenis || '-')}</div>
         `;
         item.onclick = function() { selectFasiliti(f); };
         list.appendChild(item);
@@ -1153,7 +1159,7 @@ function showFacilityPopup(f) {
                 <!-- Header -->
                 <div style="border-bottom: 2px solid #e2e8f0; padding-bottom: 12px; margin-bottom: 12px;">
                     <h3 style="margin: 0 28px 8px 0; font-size: 16px; font-weight: 800; color: #0f172a; line-height: 1.3;">
-                        ${f.nama}
+                        ${esc(f.nama)}
                     </h3>
                     <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
                         <!-- Lencana Status Operasi -->
@@ -1179,7 +1185,7 @@ function showFacilityPopup(f) {
                         </div>
                         <div>
                             <div style="font-size: 10px; color: #94a3b8; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 2px;">Jenis Fasiliti</div>
-                            <div style="font-size: 13px; color: #0f172a; font-weight: 600;">${f.jenis || '-'}</div>
+                            <div style="font-size: 13px; color: #0f172a; font-weight: 600;">${esc(f.jenis || '-')}</div>
                         </div>
                     </div>
                     
@@ -1191,7 +1197,7 @@ function showFacilityPopup(f) {
                         <div>
                             <div style="font-size: 10px; color: #94a3b8; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 2px;">Lokasi</div>
                             <div style="font-size: 13px; color: #0f172a; font-weight: 600;">
-                                ${f.daerah || '-'}, ${f.negeri || '-'}
+                                ${esc(f.daerah || '-')}, ${esc(f.negeri || '-')}
                             </div>
                         </div>
                     </div>
@@ -1204,7 +1210,7 @@ function showFacilityPopup(f) {
                         </div>
                         <div>
                             <div style="font-size: 10px; color: #94a3b8; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 2px;">Kod Fasiliti</div>
-                            <div style="font-size: 13px; color: #0f172a; font-weight: 600;">${f.kod_fasiliti}</div>
+                            <div style="font-size: 13px; color: #0f172a; font-weight: 600;">${esc(f.kod_fasiliti)}</div>
                         </div>
                     </div>
                     ` : ''}
@@ -1572,10 +1578,10 @@ function findNearbyFacilities(centerLat, centerLng, centerName, centerPk) {
             listDiv.innerHTML += `
             <div class="p-3 bg-white border border-slate-100 rounded-xl shadow-sm hover:border-blue-300 hover:shadow-md cursor-pointer transition mb-2" onclick="triggerPinClick(${nf.pk})">
                 <div class="flex justify-between items-start mb-1">
-                    <p class="text-xs font-bold text-slate-800 leading-tight pr-2">${nf.nama}</p>
+                    <p class="text-xs font-bold text-slate-800 leading-tight pr-2">${esc(nf.nama)}</p>
                     <span class="px-2 py-0.5 bg-blue-50 text-blue-600 rounded-md text-[10px] font-extrabold shrink-0 border border-blue-100">${nf.distance.toFixed(1)} km</span>
                 </div>
-                <p class="text-[10px] text-slate-500 font-semibold mb-1">${nf.jenis} • ${nf.daerah}</p>
+                <p class="text-[10px] text-slate-500 font-semibold mb-1">${esc(nf.jenis)} • ${esc(nf.daerah)}</p>
                 <div class="flex gap-1.5 mt-1">
                     <span style="font-size:8px; padding:2px 6px; border-radius:10px; background:${badgeColor}22; color:${badgeColor}; font-weight:800; border:1px solid ${badgeColor}55;"><i class="fas fa-flag mr-1"></i>LAWATAN</span>
                     <span style="font-size:8px; padding:2px 6px; border-radius:10px; background:${nf.status==='tutup'?'#fef2f2':'#f0fdf4'}; color:${nf.status==='tutup'?'#ef4444':'#16a34a'}; font-weight:800; border:1px solid ${nf.status==='tutup'?'#fca5a5':'#bbf7d0'};">${nf.status==='tutup'?'TUTUP':'AKTIF'}</span>
@@ -1818,8 +1824,8 @@ function showKawasanHUD() {
     hud.innerHTML = `
         <div class="bg-gradient-to-r from-violet-600 to-indigo-600 px-4 py-3 text-white relative flex justify-between items-start">
             <div class="pr-6">
-                <div class="text-[10px] font-bold uppercase tracking-widest text-violet-200 mb-0.5">${CURRENT_KAWASAN.pejabat} Gred ${CURRENT_KAWASAN.gred}</div>
-                <div class="text-sm sm:text-base font-black leading-tight">${CURRENT_KAWASAN.nama}</div>
+                <div class="text-[10px] font-bold uppercase tracking-widest text-violet-200 mb-0.5">${esc(CURRENT_KAWASAN.pejabat)} Gred ${esc(CURRENT_KAWASAN.gred)}</div>
+                <div class="text-sm sm:text-base font-black leading-tight">${esc(CURRENT_KAWASAN.nama)}</div>
             </div>
             <button onclick="document.getElementById('kawasan-hud').classList.add('translate-y-full'); setTimeout(() => document.getElementById('kawasan-hud').style.display='none', 300);" class="shrink-0 w-6 h-6 rounded bg-white/20 hover:bg-white/30 flex items-center justify-center transition">
                 <i class="fas fa-chevron-down text-xs sm:hidden"></i>

@@ -13,7 +13,6 @@ from .models import (
     TemplatDokumen
 )
 from django.http import JsonResponse
-from django.views.decorators.csrf import csrf_exempt
 from .models import SoalanTambahan, JawapanSoalanTambahan
 from .forms import AsetKenderaanForm
 from .models import AsetKenderaan
@@ -21,7 +20,8 @@ from django.http import HttpResponse, FileResponse, Http404
 from django.conf import settings
 from django.urls import reverse
 from django.utils.html import escape
-from django.db import connection, transaction
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.db import transaction
 import os
 import re
 import traceback
@@ -248,6 +248,78 @@ def is_jkn_user(user):
         return False
 
 
+def boleh_urus_pengguna(user):
+    """Halaman Urus Pengguna: Superadmin dan Admin (bukan Top Management)."""
+    return user.is_authenticated and peranan_pengguna(user) in ('superuser', 'admin')
+
+
+def _akaun_dilindungi(pelaku, sasaran):
+    """
+    True jika pelaku TIDAK boleh mengubah/memadam akaun sasaran.
+    Superadmin boleh mengubah semua akaun. Admin hanya boleh mengubah akaun biasa/JKN/TM
+    dan akaunnya sendiri - akaun Superadmin dan Admin lain dilindungi.
+    """
+    if pelaku.is_superuser or sasaran.pk == pelaku.pk:
+        return False
+    return sasaran.is_superuser or sasaran.is_staff
+
+
+def fasiliti_seliaan(user):
+    """Nama fasiliti yang diperuntukkan kepada pengguna (JKN / pengguna biasa)."""
+    return list(getattr(getattr(user, 'profile', None), 'assigned_facility_names', None) or [])
+
+
+def lihat_semua_fasiliti(user):
+    """Superadmin, Admin dan Top Management: angka & senarai merangkumi SEMUA fasiliti."""
+    return peranan_pengguna(user) in ('superuser', 'admin', 'tm')
+
+
+def boleh_tambah_fasiliti(user):
+    """Tambah Fasiliti: Superadmin & Admin sahaja (ditutup untuk JKN, TM dan pengguna biasa)."""
+    return peranan_pengguna(user) in ('superuser', 'admin')
+
+
+def boleh_edit_fasiliti(user, nama_fasiliti):
+    """Superadmin/Admin: semua. TM: tiada. JKN/pengguna biasa: fasiliti seliaan sahaja."""
+    peranan = peranan_pengguna(user)
+    if peranan in ('superuser', 'admin'):
+        return True
+    if peranan == 'tm':
+        return False
+    return bool(nama_fasiliti) and nama_fasiliti in fasiliti_seliaan(user)
+
+
+def skop_profil(user, qs):
+    """Hadkan queryset FacilityProfile kepada skop pengguna (JKN: fasiliti seliaan sahaja)."""
+    if lihat_semua_fasiliti(user):
+        return qs
+    return qs.filter(maklumat_asas__nama_fasiliti__in=fasiliti_seliaan(user))
+
+
+def _tolak_akses_edit(request, fp):
+    """
+    Semakan akses edit profil fasiliti (sama seperti halaman Pilih Modul).
+    Pulangkan redirect jika ditolak, atau None jika dibenarkan:
+      - Top Management: baca sahaja
+      - Superadmin / Admin: semua fasiliti
+      - JKN / pengguna lain: hanya fasiliti yang ditugaskan kepadanya
+    """
+    user = request.user
+    if peranan_pengguna(user) == 'tm':
+        messages.error(request, 'Top Management hanya mempunyai akses baca sahaja.')
+        return redirect('home:tm_portal')
+    if not boleh_edit_fasiliti(user, fp.nama_fasiliti):
+        messages.error(request, 'Akses Ditolak: Anda tidak ditugaskan untuk mengedit fasiliti ini.')
+        return redirect('home:senarai_fasiliti')
+    return None
+
+
+def _json_selamat(data, **kwargs):
+    """json.dumps yang selamat diletak dalam <script> (aksara < > & dilepaskan, seperti json_script Django)."""
+    return (json.dumps(data, **kwargs)
+            .replace('<', '\\u003C').replace('>', '\\u003E').replace('&', '\\u0026'))
+
+
 # ──────────────────────────────────────────────
 # Landing page (public)
 # ──────────────────────────────────────────────
@@ -290,10 +362,7 @@ class DashboardView(LoginRequiredMixin, TemplateView):
         user = self.request.user
         _is_tm = is_top_management_user(user)
         _is_jkn = is_jkn_user(user)
-        if user.is_superuser or _is_tm or _is_jkn:
-            qs_kpi = FacilityProfile.objects.filter(tahun=_year)
-        else:
-            qs_kpi = FacilityProfile.objects.filter(Q(submitted_by=user) | Q(submitted_by__isnull=True), tahun=_year)
+        qs_kpi = skop_profil(user, FacilityProfile.objects.filter(tahun=_year))
         context['kpi_total']   = qs_kpi.count()
         from django.utils import timezone as _tz
         _threshold = _tz.now() - datetime.timedelta(days=365)
@@ -303,17 +372,13 @@ class DashboardView(LoginRequiredMixin, TemplateView):
         context['kpi_tahun']   = _year
         context['is_tm']       = _is_tm
         context['is_jkn']      = _is_jkn
+        context['boleh_tambah'] = boleh_tambah_fasiliti(user)
         all_tahun_main = FacilityProfile.objects.values_list('tahun', flat=True).distinct().order_by('-tahun')
         context['all_tahun_main'] = all_tahun_main
         # ── Pending update detection (for notification banner) ───
         _cy = datetime.date.today().year
         _py = _cy - 1
-        if user.is_superuser or _is_tm or _is_jkn:
-            base = FacilityProfile.objects.select_related('maklumat_asas')
-        else:
-            base = FacilityProfile.objects.filter(
-                Q(submitted_by=user) | Q(submitted_by__isnull=True)
-            ).select_related('maklumat_asas')
+        base = skop_profil(user, FacilityProfile.objects.select_related('maklumat_asas'))
         prev_names = set(base.filter(tahun=_py).values_list('maklumat_asas__nama_fasiliti', flat=True))
         curr_names  = set(base.filter(tahun=_cy).values_list('maklumat_asas__nama_fasiliti', flat=True))
         pending_names = prev_names - curr_names
@@ -340,7 +405,10 @@ def bahagian_view(request):
     paginator = Paginator(qs, 50)
     page_number = request.GET.get('page', 1)
     page_obj = paginator.get_page(page_number)
+    for fp in page_obj:
+        fp.boleh_edit = boleh_edit_fasiliti(request.user, fp.nama_fasiliti)
     return render(request, 'home/bahagian.html', {
+        'boleh_tambah': boleh_tambah_fasiliti(request.user),
         'fasiliti': page_obj,
         'page_obj': page_obj,
         'carian': carian,
@@ -385,20 +453,10 @@ def tm_portal(request):
 @login_required
 def pilih_modul(request, pk):
     """Pilih modul untuk dikemaskini bagi fasiliti tertentu."""
-    if is_top_management_user(request.user):
-        messages.error(request, 'Top Management hanya mempunyai akses baca sahaja.')
-        return redirect('home:bahagian')
-        
     fp = get_object_or_404(FacilityProfile, pk=pk)
-    
-    # --- PENGESAHAN AKSES JKN ---
-    if not request.user.is_superuser and not request.user.is_staff:
-        # Semak jika nama fasiliti tiada dalam senarai staf
-        if fp.nama_fasiliti not in request.user.profile.assigned_facility_names:
-            messages.error(request, 'Akses Ditolak: Anda tidak ditugaskan untuk mengedit fasiliti ini.')
-            return redirect('home:bahagian')
-    # -----------------------------
-            
+    ditolak = _tolak_akses_edit(request, fp)
+    if ditolak:
+        return ditolak
     return render(request, 'home/pilih_modul.html', {'fp': fp})
 
 
@@ -438,7 +496,7 @@ def peta_fasiliti(request):
                 'status_lawatan': fp.status_lawatan,
             })
     return render(request, 'home/peta_fasiliti.html', {
-        'fasiliti_json': json.dumps(data, ensure_ascii=False),
+        'fasiliti_json': _json_selamat(data, ensure_ascii=False),
         'jumlah': len(data),
     })
 
@@ -469,7 +527,7 @@ def peta_tm(request):
                 'status_lawatan': fp.status_lawatan,
             })
     return render(request, 'home/peta_tm.html', {
-        'fasiliti_json': json.dumps(data, ensure_ascii=False),
+        'fasiliti_json': _json_selamat(data, ensure_ascii=False),
         'jumlah': len(data),
     })
 
@@ -477,7 +535,7 @@ def peta_tm(request):
 @login_required
 def bahagian_fasiliti(request):
     """Landing page untuk sub-modul Fasiliti — pilih Tambah, Senarai atau Dashboard."""
-    return render(request, 'home/bahagian_fasiliti.html')
+    return render(request, 'home/bahagian_fasiliti.html', {'boleh_tambah': boleh_tambah_fasiliti(request.user)})
 
 
 @login_required
@@ -494,7 +552,10 @@ def tukar_status_fasiliti(request, pk):
         messages.success(request, f'Status "{fp.nama_fasiliti}" ditukar kepada {new_status.upper()}.')
     else:
         messages.error(request, 'Status tidak sah.')
-    next_url = request.POST.get('next', request.META.get('HTTP_REFERER', ''))
+    next_url = request.POST.get('next') or request.META.get('HTTP_REFERER', '')
+    if not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()},
+                                           require_https=request.is_secure()):
+        next_url = ''
     return redirect(next_url or 'home:senarai_fasiliti')
 
 @login_required
@@ -522,7 +583,7 @@ def superadmin(request):
     })
 
 @login_required
-@user_passes_test(is_admin)
+@user_passes_test(boleh_urus_pengguna)
 def urus_pengguna(request):
     users = User.objects.all().order_by('username')
     for u in users:
@@ -530,17 +591,20 @@ def urus_pengguna(request):
         u.bahagian_names = [SLUG_TO_NAME[s] for s in profile.bahagian_slugs if s in SLUG_TO_NAME]
         u.is_top_management = profile.is_top_management
         u.is_jkn = profile.is_jkn
+        u.boleh_ubah = not _akaun_dilindungi(request.user, u)
+        u.boleh_padam = u.boleh_ubah and u != request.user and not u.is_superuser
     return render(request, 'home/urus_pengguna.html', {'users': users, 'active_page': 'urus_pengguna'})
 
 @login_required
-@user_passes_test(is_admin)
+@user_passes_test(boleh_urus_pengguna)
 def tambah_pengguna(request):
     if request.method == 'POST':
         username       = request.POST.get('username', '').strip()
         password       = request.POST.get('password', '').strip()
         full_name      = request.POST.get('full_name', '').strip()
         email          = request.POST.get('email', '').strip()
-        is_staff       = request.POST.get('is_staff') == 'on'
+        # Hanya Superadmin boleh mewujudkan akaun Admin
+        is_staff       = request.user.is_superuser and request.POST.get('is_staff') == 'on'
         selected_slugs = request.POST.getlist('bahagian')  # multi-checkbox
 
         if not username or not password:
@@ -577,9 +641,12 @@ def tambah_pengguna(request):
     })
 
 @login_required
-@user_passes_test(is_admin)
+@user_passes_test(boleh_urus_pengguna)
 def edit_pengguna(request, user_id):
     target = get_object_or_404(User, pk=user_id)
+    if _akaun_dilindungi(request.user, target):
+        messages.error(request, 'Akaun Superadmin dan Admin lain hanya boleh dikemas kini oleh Superadmin.')
+        return redirect('home:urus_pengguna')
     profile, _ = UserProfile.objects.get_or_create(user=target)
 
     if request.method == 'POST':
@@ -588,7 +655,8 @@ def edit_pengguna(request, user_id):
         target.first_name = parts[0]
         target.last_name  = parts[1] if len(parts) > 1 else ''
         target.email      = request.POST.get('email', '').strip()
-        if not target.is_superuser:
+        # Status Admin hanya boleh diubah oleh Superadmin (dan bukan pada akaun Superadmin)
+        if request.user.is_superuser and not target.is_superuser:
             target.is_staff = request.POST.get('is_staff') == 'on'
         new_pass = request.POST.get('password', '').strip()
         if new_pass:
@@ -615,12 +683,15 @@ def edit_pengguna(request, user_id):
     })
 
 @login_required
-@user_passes_test(is_admin)
+@user_passes_test(boleh_urus_pengguna)
 def padam_pengguna(request, user_id):
     target = get_object_or_404(User, pk=user_id)
     # Block deleting any superuser account (protects against self-lockout)
     if target.is_superuser:
         messages.error(request, 'Akaun Superadmin tidak boleh dipadam.')
+        return redirect('home:urus_pengguna')
+    if _akaun_dilindungi(request.user, target):
+        messages.error(request, 'Akaun Admin lain hanya boleh dipadam oleh Superadmin.')
         return redirect('home:urus_pengguna')
     if request.method == 'POST':
         if target == request.user:
@@ -682,7 +753,7 @@ def detail_fasiliti(request, pk):
     if is_top_management_user(request.user):
         konteks['boleh_edit'] = False
         return render(request, 'home/tm_detail_fasiliti.html', konteks)
-    konteks['boleh_edit'] = True
+    konteks['boleh_edit'] = boleh_edit_fasiliti(request.user, fp.nama_fasiliti)
     return render(request, 'home/detail_fasiliti.html', konteks)
 
 
@@ -742,7 +813,20 @@ def senarai_fasiliti(request):
         maklumat_asas__nama_fasiliti__in=pending_names
     ).select_related('maklumat_asas').order_by('maklumat_asas__nama_fasiliti')) if pending_names else []
 
-    qs = base_qs.order_by('-updated_at')
+    # JKN / pengguna biasa: boleh MELIHAT semua fasiliti; fasiliti seliaan dipin di atas
+    peranan = peranan_pengguna(request.user)
+    seliaan = [] if peranan in ('superuser', 'admin', 'tm') else fasiliti_seliaan(request.user)
+    saya_sahaja = bool(seliaan) and request.GET.get('saya') == '1'
+    qs = base_qs
+    if seliaan:
+        from django.db.models import Case, IntegerField, Value, When
+        qs = qs.annotate(pin_seliaan=Case(When(maklumat_asas__nama_fasiliti__in=seliaan, then=Value(0)),
+                                   default=Value(1), output_field=IntegerField()))
+        if saya_sahaja:
+            qs = qs.filter(pin_seliaan=0)
+        qs = qs.order_by('pin_seliaan', '-updated_at')
+    else:
+        qs = qs.order_by('-updated_at')
     carian = request.GET.get('carian', '').strip()
     if carian:
         qs = qs.filter(maklumat_asas__nama_fasiliti__icontains=carian)
@@ -769,6 +853,14 @@ def senarai_fasiliti(request):
     from django.core.paginator import Paginator
     paginator = Paginator(qs, 50)
     fasiliti_page = paginator.get_page(request.GET.get('page', 1))
+    set_seliaan = set(seliaan)
+    for fp in fasiliti_page:
+        fp.seliaan_saya = fp.nama_fasiliti in set_seliaan
+        fp.boleh_edit = boleh_edit_fasiliti(request.user, fp.nama_fasiliti)
+
+    # Parameter tapisan untuk pautan halaman (tanpa "page")
+    parameter = request.GET.copy()
+    parameter.pop('page', None)
 
     return render(request, 'home/senarai_fasiliti.html', {
         'fasiliti': fasiliti_page,
@@ -784,8 +876,51 @@ def senarai_fasiliti(request):
         'pending_fps': pending_fps,
         'is_tm': _is_tm,
         'is_jkn': _is_jkn,
-        'user_assigned_names': set(request.user.profile.assigned_facility_names) if not request.user.is_superuser and not request.user.is_staff else None,
+        'boleh_tambah': boleh_tambah_fasiliti(request.user),
+        'boleh_padam': peranan in ('superuser', 'admin'),
+        'peranan': peranan,
+        'ada_seliaan': bool(seliaan),
+        'saya_sahaja': saya_sahaja,
+        'parameter_halaman': parameter.urlencode(),
+        'kad_seliaan': _kad_fasiliti_seliaan(request.user, seliaan) if seliaan else [],
     })
+
+
+MAKS_KAD_SELIAAN = 12
+
+
+def _kad_fasiliti_seliaan(user, seliaan):
+    """
+    Kad "Fasiliti Seliaan Saya": profil TERKINI bagi setiap fasiliti seliaan, dengan
+    kemajuan Bahagian 1 - 7 (soalan dijawab / jumlah soalan, dari paparan profil yang sama).
+    """
+    terkini = {}
+    for fp in (FacilityProfile.objects.select_related(
+            'maklumat_asas', 'k_infrastruktur', 'k_sumber_manusia', 'k_perkhidmatan',
+            'k_aset_perubatan', 'k_kewangan', 'k_digital')
+            .filter(maklumat_asas__nama_fasiliti__in=seliaan).order_by('-tahun', '-updated_at')):
+        terkini.setdefault(fp.nama_fasiliti, fp)
+    kad = []
+    for nama in sorted(seliaan, key=lambda n: (n not in terkini, n.lower()))[:MAKS_KAD_SELIAAN]:
+        fp = terkini.get(nama)
+        if fp is None:
+            kad.append({'nama': nama, 'fp': None})
+            continue
+        bahagian = []
+        jumlah_dijawab = jumlah_soalan = 0
+        for b in bina_paparan(fp):
+            peratus = round(100 * b['dijawab'] / b['jumlah']) if b['jumlah'] else 0
+            bahagian.append({'no': b['no'], 'tajuk': b['tajuk'], 'dijawab': b['dijawab'],
+                             'jumlah': b['jumlah'], 'peratus': peratus, 'url': b['url_edit']})
+            jumlah_dijawab += b['dijawab']
+            jumlah_soalan += b['jumlah']
+        kad.append({
+            'nama': nama, 'fp': fp, 'bahagian': bahagian,
+            'peratus': round(100 * jumlah_dijawab / jumlah_soalan) if jumlah_soalan else 0,
+            'lengkap': sum(1 for b in bahagian if b['jumlah'] and b['dijawab'] == b['jumlah']),
+            'boleh_edit': boleh_edit_fasiliti(user, nama),
+        })
+    return kad
 
 
 @login_required
@@ -794,11 +929,8 @@ def tambah_fasiliti(request):
     Tambah fasiliti baharu menggunakan borang Bahagian 1 (Latar Belakang).
     Selepas disimpan, pengguna terus ke halaman Pilih Modul untuk mengisi Bahagian 2 - 7.
     """
-    if is_top_management_user(request.user):
-        messages.error(request, 'Top Management hanya mempunyai akses baca sahaja.')
-        return redirect('home:senarai_fasiliti')
-    if not request.user.is_superuser and not request.user.is_staff and not is_jkn_user(request.user):
-        messages.error(request, 'Anda tidak mempunyai akses untuk menambah profil fasiliti.')
+    if not boleh_tambah_fasiliti(request.user):
+        messages.error(request, 'Hanya Admin boleh menambah fasiliti baharu. Hubungi Admin jika fasiliti seliaan anda belum didaftarkan.')
         return redirect('home:senarai_fasiliti')
 
     if request.method == 'POST':
@@ -811,11 +943,7 @@ def tambah_fasiliti(request):
             ma.save()
             fp = FacilityProfile.objects.create(maklumat_asas=ma, submitted_by=request.user)
         messages.success(request, f'Fasiliti "{ma.nama_fasiliti}" berjaya ditambah. Sila lengkapkan Bahagian 2 hingga 7.')
-        # JKN hanya boleh mengedit fasiliti yang diperuntukkan kepadanya
-        if request.user.is_superuser or request.user.is_staff or \
-                ma.nama_fasiliti in getattr(getattr(request.user, 'profile', None), 'assigned_facility_names', []):
-            return redirect('home:pilih_modul', pk=fp.pk)
-        return redirect('home:senarai_fasiliti')
+        return redirect('home:pilih_modul', pk=fp.pk)
 
     return render(request, 'home/form_latar_belakang.html', {'mode': 'tambah', 'fp': None})
 
@@ -825,7 +953,10 @@ def edit_fasiliti(request, pk):
     if is_top_management_user(request.user):
         messages.error(request, 'Top Management hanya mempunyai akses baca sahaja.')
         return redirect('home:senarai_fasiliti')
-    get_object_or_404(FacilityProfile, pk=pk)
+    fp = get_object_or_404(FacilityProfile, pk=pk)
+    ditolak = _tolak_akses_edit(request, fp)
+    if ditolak:
+        return ditolak
     return redirect('home:pilih_modul', pk=pk)
 
 @login_required
@@ -835,12 +966,10 @@ def padam_fasiliti(request, pk):
         messages.error(request, 'Top Management hanya mempunyai akses baca sahaja.')
         return redirect('home:senarai_fasiliti')
     fp = get_object_or_404(FacilityProfile, pk=pk)
-    # Non-superuser and non-admin: must have the facility explicitly assigned
-    if not request.user.is_superuser and not request.user.is_staff:
-        _assigned = set(request.user.profile.assigned_facility_names)
-        if fp.nama_fasiliti not in _assigned:
-            messages.error(request, 'Anda tidak dibenarkan memadam fasiliti ini. Hubungi admin untuk mendapatkan akses.')
-            return redirect('home:senarai_fasiliti')
+    # Padam profil: Superadmin & Admin sahaja (JKN mengemas kini, tidak memadam)
+    if peranan_pengguna(request.user) not in ('superuser', 'admin'):
+        messages.error(request, 'Hanya Admin boleh memadam profil fasiliti.')
+        return redirect('home:senarai_fasiliti')
     if request.method == 'POST':
         nama = fp.nama_fasiliti
         fp.delete()
@@ -854,19 +983,12 @@ def dashboard_fasiliti(request):
     import datetime
     _this_year = datetime.date.today().year
 
-    # TUKAR KEPADA 7 KLUSTER BAHARU
-    if request.user.is_superuser or is_top_management_user(request.user) or is_jkn_user(request.user):
-        qs = FacilityProfile.objects.all().select_related(
-            'maklumat_asas', 'k_infrastruktur', 'k_sumber_manusia',
-            'k_perkhidmatan', 'k_aset_perubatan', 'k_kewangan', 'k_digital'
-        )
-    else:
-        qs = FacilityProfile.objects.filter(
-            Q(submitted_by=request.user) | Q(submitted_by__isnull=True)
-        ).select_related(
-            'maklumat_asas', 'k_infrastruktur', 'k_sumber_manusia',
-            'k_perkhidmatan', 'k_aset_perubatan', 'k_kewangan', 'k_digital'
-        )
+    # Superadmin, Admin & TM: semua fasiliti. JKN: angka dikira daripada fasiliti seliaan sahaja.
+    qs = skop_profil(request.user, FacilityProfile.objects.select_related(
+        'maklumat_asas', 'k_infrastruktur', 'k_sumber_manusia',
+        'k_perkhidmatan', 'k_aset_perubatan', 'k_kewangan', 'k_digital'
+    ))
+    _skop_semua = lihat_semua_fasiliti(request.user)
 
     f_negeri = request.GET.get('f_negeri', '').strip()
     f_jenis  = request.GET.get('f_jenis',  '').strip()
@@ -907,10 +1029,13 @@ def dashboard_fasiliti(request):
         'negeri_choices': MaklumatAsas.NEGERI_CHOICES, 'jenis_choices': MaklumatAsas.FACILITY_TYPE_CHOICES,
         'all_tahun_dashboard': FacilityProfile.objects.values_list('tahun', flat=True).distinct().order_by('-tahun'), 
         'current_year': _this_year,
-        'jenis_labels': json.dumps([d[0] for d in jenis_data]), 'jenis_counts': json.dumps([d[1] for d in jenis_data]),
-        'negeri_labels': json.dumps([d[0] for d in negeri_data]), 'negeri_counts': json.dumps([d[1] for d in negeri_data]),
+        'jenis_labels': _json_selamat([d[0] for d in jenis_data]), 'jenis_counts': _json_selamat([d[1] for d in jenis_data]),
+        'negeri_labels': _json_selamat([d[0] for d in negeri_data]), 'negeri_counts': _json_selamat([d[1] for d in negeri_data]),
         'fasiliti_list': fp_list[:5],
         'is_jkn': is_jkn_user(request.user), 'is_tm': is_top_management_user(request.user),
+        'boleh_tambah': boleh_tambah_fasiliti(request.user),
+        'skop_jkn': not _skop_semua,
+        'skop_seliaan': [] if _skop_semua else fasiliti_seliaan(request.user),
         
         # Kosongkan pembolehubah data lama buat sementara waktu bagi mengelakkan ralat 500
         'issues_labels': "[]", 'issues_ya': "[]", 'issues_tidak': "[]",
@@ -1551,22 +1676,28 @@ def _save_pesakit(request, fp):
     return redirect('home:senarai_fasiliti')
 
 @login_required
-@csrf_exempt
 def kemaskini_status_lawatan(request, pk):
-    """API khas untuk Admin menyimpan status lawatan dari pop-up peta"""
-    if not is_admin(request.user):
+    """API khas untuk Admin menyimpan status lawatan dari pop-up peta (token CSRF dihantar oleh peta)."""
+    import datetime
+    if peranan_pengguna(request.user) not in ('superuser', 'admin'):
         return JsonResponse({'status': 'error', 'message': 'Tiada kebenaran'}, status=403)
-        
+
     if request.method == 'POST':
         fp = get_object_or_404(FacilityProfile, pk=pk)
-        
-        fp.status_lawatan = request.POST.get('status_lawatan', 'merah')
-        fp.nama_program_lawatan = request.POST.get('nama_program', '').strip()
+
+        status = request.POST.get('status_lawatan', 'merah')
+        if status not in dict(FacilityProfile.STATUS_LAWATAN_CHOICES):
+            return JsonResponse({'status': 'error', 'message': 'Status lawatan tidak sah'}, status=400)
+        fp.status_lawatan = status
+        fp.nama_program_lawatan = request.POST.get('nama_program', '').strip()[:255]
         fp.catatan_lawatan = request.POST.get('catatan', '').strip()
-        
+
         tarikh_raw = request.POST.get('tarikh_lawatan', '').strip()
-        fp.tarikh_lawatan = tarikh_raw if tarikh_raw else None
-        
+        try:
+            fp.tarikh_lawatan = datetime.date.fromisoformat(tarikh_raw) if tarikh_raw else None
+        except ValueError:
+            return JsonResponse({'status': 'error', 'message': 'Tarikh lawatan tidak sah'}, status=400)
+
         fp.save(update_fields=['status_lawatan', 'nama_program_lawatan', 'tarikh_lawatan', 'catatan_lawatan'])
         return JsonResponse({'status': 'success'})
     return JsonResponse({'status': 'error'}, status=400)
@@ -1600,6 +1731,9 @@ def _isi_maklumat_asas(ma, post):
 @login_required
 def edit_latar_belakang(request, pk):
     fp = get_object_or_404(FacilityProfile, pk=pk)
+    ditolak = _tolak_akses_edit(request, fp)
+    if ditolak:
+        return ditolak
     
     if request.method == 'POST':
         ma = fp.maklumat_asas or MaklumatAsas()
@@ -1965,6 +2099,9 @@ def _simpan_kluster(request, fp, nama_pautan, KelasKluster, senarai_medan):
 @login_required
 def edit_infrastruktur(request, pk):
     fp = get_object_or_404(FacilityProfile, pk=pk)
+    ditolak = _tolak_akses_edit(request, fp)
+    if ditolak:
+        return ditolak
 
     if request.method == 'POST':
         # Semua soalan 2.1 - 2.7, jadual "Tambah Row" dan fail (lihat MEDAN_INFRASTRUKTUR)
@@ -1990,6 +2127,9 @@ def edit_infrastruktur(request, pk):
 @login_required
 def edit_aset_perubatan(request, pk):
     fp = get_object_or_404(FacilityProfile, pk=pk)
+    ditolak = _tolak_akses_edit(request, fp)
+    if ditolak:
+        return ditolak
     
     if request.method == 'POST':
         # Soalan 3.1, jadual "Tambah Row" dan fail (lihat MEDAN_ASET_PERUBATAN)
@@ -2011,6 +2151,9 @@ def edit_aset_perubatan(request, pk):
 @login_required
 def edit_pengurusan_sumber_manusia(request, pk):
     fp = get_object_or_404(FacilityProfile, pk=pk)
+    ditolak = _tolak_akses_edit(request, fp)
+    if ditolak:
+        return ditolak
     
     if request.method == 'POST':
         # Soalan 4.1 - 4.2 dan fail (lihat MEDAN_SUMBER_MANUSIA)
@@ -2068,6 +2211,9 @@ def edit_pengurusan_sumber_manusia(request, pk):
 @login_required
 def edit_penyampaian_perkhidmatan(request, pk):
     fp = get_object_or_404(FacilityProfile, pk=pk)
+    ditolak = _tolak_akses_edit(request, fp)
+    if ditolak:
+        return ditolak
     
     if request.method == 'POST':
         # Soalan 5.1 - 5.3, jadual "Tambah Row" dan fail (lihat MEDAN_PERKHIDMATAN)
@@ -2094,6 +2240,9 @@ def edit_penyampaian_perkhidmatan(request, pk):
 @login_required
 def edit_kewangan_perancangan(request, pk):
     fp = get_object_or_404(FacilityProfile, pk=pk)
+    ditolak = _tolak_akses_edit(request, fp)
+    if ditolak:
+        return ditolak
     
     if request.method == 'POST':
         # Soalan 6.1 - 6.3, jadual "Tambah Row" dan fail (lihat MEDAN_KEWANGAN)
@@ -2110,6 +2259,9 @@ def edit_kewangan_perancangan(request, pk):
 @login_required
 def edit_sistem_digital(request, pk):
     fp = get_object_or_404(FacilityProfile, pk=pk)
+    ditolak = _tolak_akses_edit(request, fp)
+    if ditolak:
+        return ditolak
     
     if request.method == 'POST':
         # Soalan 7.1 - 7.2, jadual "Tambah Row" dan fail (lihat MEDAN_DIGITAL)
@@ -2169,6 +2321,8 @@ def urus_soalan_tambahan(request):
 def padam_soalan_tambahan(request, pk):
     """Padam soalan dinamik."""
     soalan = get_object_or_404(SoalanTambahan, pk=pk)
+    if request.method != 'POST':  # padam hanya melalui borang (POST + token CSRF)
+        return redirect('home:urus_soalan_tambahan')
     teks = soalan.teks_soalan
     soalan.delete()
     messages.success(request, f'Soalan "{teks}" berjaya dipadam.')
@@ -2176,90 +2330,3 @@ def padam_soalan_tambahan(request, pk):
 
 # Modul Aset Kenderaan (senarai, butiran, tambah, edit, padam, syarikat servis):
 # lihat home/views_kenderaan.py dan home/kenderaan.py (Fasa K1)
-
-
-def auto_fix_db(request):
-    """Suntik lajur-lajur baharu ke dalam jadual sedia ada secara paksa"""
-    try:
-        lajur_ditambah = []
-        with connection.cursor() as c:
-            
-            # 1. Suntik lajur ke dalam home_klustersumbermanusia
-            c.execute("SHOW COLUMNS FROM home_klustersumbermanusia")
-            sumbermanusia_lajur_wujud = [row[0] for row in c.fetchall()]
-            
-            sumbermanusia_lajur_baru = {
-                'fail_perjawatan': 'varchar(100) NULL',
-                'fail_pengisian': 'varchar(100) NULL',
-                'fail_kekosongan': 'varchar(100) NULL',
-                'json_kakitangan': 'json NULL',
-                'fail_kakitangan': 'varchar(100) NULL',
-                'ada_isu_petugas': 'tinyint(1) NULL',
-                'isu_petugas_nota': 'longtext NOT NULL DEFAULT ""',
-                'status_pertukaran': 'varchar(255) NOT NULL DEFAULT ""',
-                'proses_cuti': 'varchar(255) NOT NULL DEFAULT ""',
-                'isu_penjadualan': 'varchar(255) NOT NULL DEFAULT ""',
-                'fail_wishlist': 'varchar(100) NULL',
-                'ada_ot_allowance': 'tinyint(1) NULL',
-                'bilangan_staff_non_medical': 'int NULL',
-                'waktu_beroperasi': 'varchar(255) NOT NULL DEFAULT ""',
-                'cara_minta_cuti': 'varchar(255) NOT NULL DEFAULT ""',
-                'isu_penempatan': 'varchar(255) NOT NULL DEFAULT ""'
-            }
-            
-            for nama, jenis in sumbermanusia_lajur_baru.items():
-                if nama not in sumbermanusia_lajur_wujud:
-                    c.execute(f"ALTER TABLE home_klustersumbermanusia ADD COLUMN {nama} {jenis}")
-                    lajur_ditambah.append(f"home_klustersumbermanusia.{nama}")
-                    
-            # 2. Suntik lajur ke dalam home_klusterperkhidmatan
-            c.execute("SHOW COLUMNS FROM home_klusterperkhidmatan")
-            perkhidmatan_lajur_wujud = [row[0] for row in c.fetchall()]
-            
-            perkhidmatan_lajur_baru = {
-                'json_waktu_operasi': 'json NULL',
-                'json_program': 'json NULL',
-                'fail_program': 'varchar(100) NULL',
-                'json_penyakit': 'json NULL',
-                'fail_penyakit': 'varchar(100) NULL',
-                'ruang_menunggu_selesa': 'tinyint(1) NULL',
-                'ruang_menunggu_nota': 'longtext NOT NULL DEFAULT ""',
-                'ada_wad': 'tinyint(1) NULL',
-                'wad_asing_jantina': 'tinyint(1) NULL',
-                'katil_mencukupi': 'tinyint(1) NULL',
-                'ada_kaunseling': 'tinyint(1) NULL',
-                'ada_rehabilitasi': 'tinyint(1) NULL',
-                'boleh_selesai_kes_nota': 'longtext NOT NULL DEFAULT ""',
-                'json_fasiliti_terdekat': 'json NULL',
-                'fail_fasiliti_terdekat': 'varchar(100) NULL',
-                'anggaran_masa_tunggu': 'varchar(150) NOT NULL DEFAULT ""',
-                'ada_forensik': 'tinyint(1) NULL',
-                'sedia_makanan': 'tinyint(1) NULL',
-                'makanan_memuaskan': 'tinyint(1) NULL',
-                'makanan_nota': 'longtext NOT NULL DEFAULT ""',
-                'fail_wishlist': 'varchar(100) NULL',
-                'jenis_perkhidmatan': 'varchar(255) NOT NULL DEFAULT ""',
-                'jenis_penyakit_kerap': 'varchar(255) NOT NULL DEFAULT ""',
-                'rujukan_ke': 'varchar(255) NOT NULL DEFAULT ""',
-                'ada_ruang_rehat': 'tinyint(1) NULL',
-                'ada_hemodialisis': 'tinyint(1) NULL',
-                'unit_hemodialisis': 'int NULL',
-                'bekalan_ubat_mencukupi': 'tinyint(1) NULL',
-                'keperluan_oksigen': 'varchar(255) NOT NULL DEFAULT ""',
-                'ada_emr': 'tinyint(1) NULL',
-                'wad_diasingkan': 'tinyint(1) NULL',
-                'kualiti_makanan': 'varchar(255) NOT NULL DEFAULT ""',
-                'siapa_manage': 'varchar(255) NOT NULL DEFAULT ""',
-                'masa_tunggu': 'varchar(255) NOT NULL DEFAULT ""',
-                'ada_osca': 'tinyint(1) NULL'
-            }
-
-            for nama, jenis in perkhidmatan_lajur_baru.items():
-                if nama not in perkhidmatan_lajur_wujud:
-                    c.execute(f"ALTER TABLE home_klusterperkhidmatan ADD COLUMN {nama} {jenis}")
-                    lajur_ditambah.append(f"home_klusterperkhidmatan.{nama}")
-
-        pesanan = "<br>".join(lajur_ditambah) if lajur_ditambah else "Tiada (Semua jadual sudah lengkap)"
-        return HttpResponse(f"<h1>BERJAYA SUNTIK LAJUR KLUSTER!</h1><p>Lajur baharu yang disuntik:<br>{pesanan}</p><p>Sila semak Senarai Fasiliti sekarang.</p>")
-    except Exception as e:
-        return HttpResponse(f"<h1>GAGAL</h1><p>Ralat: {str(e)}</p><pre>{traceback.format_exc()}</pre>")

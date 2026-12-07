@@ -146,6 +146,7 @@
                             <div>
                                 <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Peranan (Boleh pilih lebih dari satu)</label>
                                 
+                                {% if request.user.is_superuser %}{# hanya Superadmin boleh beri akses Admin #}
                                 <label class="flex items-center gap-4 p-4 rounded-xl border border-slate-200 cursor-pointer hover:border-indigo-300 hover:bg-indigo-50 transition group">
                                     <div class="relative">
                                         <input type="checkbox" name="is_staff" id="is_staff" class="sr-only peer">
@@ -157,6 +158,7 @@
                                         <p class="text-xs text-slate-400">Pengguna boleh mengakses panel pengurusan dan memadam fasiliti</p>
                                     </div>
                                 </label>
+                                {% endif %}
                                 
                                 <label class="flex items-center gap-4 p-4 rounded-xl border border-slate-200 cursor-pointer hover:border-emerald-300 hover:bg-emerald-50 transition group mt-3">
                                     <div class="relative">

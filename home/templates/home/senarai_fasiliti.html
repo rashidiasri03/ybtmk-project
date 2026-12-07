@@ -392,12 +392,10 @@
         </a>
         
         {% if is_tm %}
-        <a href="{% url 'home:peta_tm' %}" class="nav-link">
-        {% else %}
-        <a href="{% url 'home:peta_fasiliti' %}" class="nav-link">
+        <a href="{% url 'home:peta_tm' %}" class="nav-link"><i class="fas fa-map-marked-alt"></i> Peta Fasiliti</a>
+        {% elif peranan == 'superuser' or peranan == 'admin' %}
+        <a href="{% url 'home:peta_fasiliti' %}" class="nav-link"><i class="fas fa-map-marked-alt"></i> Peta Fasiliti</a>
         {% endif %}
-            <i class="fas fa-map-marked-alt"></i> Peta Fasiliti
-        </a>
         <a href="{% url 'home:senarai_fasiliti' %}" class="nav-link active">
             <i class="fas fa-list"></i> Senarai Fasiliti
         </a>
@@ -421,6 +419,10 @@
     <div class="tm-badge hidden lg:flex" style="color:#22c55e; background:rgba(34,197,94,.1); border-color:rgba(34,197,94,.25);">
         <i class="fas fa-user-cog"></i> Admin
     </div>
+    {% elif peranan == 'jkn' %}
+    <div class="tm-badge hidden lg:flex" style="color:#60a5fa; background:rgba(96,165,250,.1); border-color:rgba(96,165,250,.25);">
+        <i class="fas fa-hospital-user"></i> JKN
+    </div>
     {% endif %}
     
     <!-- User Section Desktop -->
@@ -430,7 +432,7 @@
             <div>
                 <div class="user-name">{{ request.user.get_full_name|default:request.user.username }}</div>
                 <div class="user-role">
-                    {% if is_tm %}Top Management{% elif request.user.is_superuser %}Superadmin{% elif request.user.is_staff %}Admin{% else %}Pengguna{% endif %}
+                    {{ label_peranan }}
                 </div>
             </div>
         </div>
@@ -459,7 +461,7 @@
             </div>
             <div>
                 <p class="text-xs font-bold leading-tight">{{ request.user.get_full_name|default:request.user.username }}</p>
-                <p class="text-[10px] text-sky-400 font-extrabold uppercase mt-0.5">Top Management</p>
+                <p class="text-[10px] text-sky-400 font-extrabold uppercase mt-0.5">{{ label_peranan }}</p>
             </div>
         </div>
         <button onclick="toggleMobileNav()" class="w-8 h-8 rounded-lg bg-slate-800 text-slate-400 flex items-center justify-center">
@@ -477,13 +479,11 @@
             <i class="fas fa-home text-blue-400"></i> Dashboard
         </a>
 
-        {% if is_tm %}
-        <a href="{% url 'home:peta_tm' %}" class="flex items-center gap-3 px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-800 font-bold text-xs transition">
-        {% else %}
-        <a href="{% url 'home:peta_fasiliti' %}" class="flex items-center gap-3 px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-800 font-bold text-xs transition">
-        {% endif %}
+        {% if is_tm or peranan == 'superuser' or peranan == 'admin' %}
+        <a href="{% if is_tm %}{% url 'home:peta_tm' %}{% else %}{% url 'home:peta_fasiliti' %}{% endif %}" class="flex items-center gap-3 px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-800 font-bold text-xs transition">
             <i class="fas fa-map-marked-alt text-sky-400"></i> Peta Fasiliti
         </a>
+        {% endif %}
         <a href="{% url 'home:senarai_fasiliti' %}" class="flex items-center gap-3 px-4 py-3 rounded-xl bg-blue-600 text-white font-bold text-xs transition shadow-lg shadow-blue-600/30">
             <i class="fas fa-list"></i> Senarai Fasiliti
         </a>
@@ -509,6 +509,16 @@
         <h1 class="page-title">Senarai Profil Fasiliti</h1>
         <p class="page-subtitle">Hospital & Klinik yang telah diisikan maklumat profiling</p>
     </div>
+
+    {% if messages %}
+    <div class="mb-4 flex flex-col gap-2">
+        {% for m in messages %}
+        <div class="px-4 py-3 rounded-xl text-sm font-semibold border {% if m.tags == 'error' %}bg-red-50 border-red-200 text-red-700{% else %}bg-emerald-50 border-emerald-200 text-emerald-700{% endif %}">{{ m }}</div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if kad_seliaan %}{% include 'home/_kad_seliaan.html' %}{% endif %}
     
     <!-- Filter Bar -->
     <form method="get" class="filter-bar flex-col md:flex-row items-stretch md:items-center">
@@ -525,6 +535,7 @@
                 {% endfor %}
             </select>
             
+            {% if tahun_filter %}<input type="hidden" name="tahun" value="{{ tahun_filter }}">{% endif %}
             <select name="status" class="filter-select flex-1 md:flex-none" onchange="this.form.submit()">
                 <option value="">Semua Status</option>
                 <option value="aktif" {% if status_filter == 'aktif' %}selected{% endif %}>Aktif</option>
@@ -532,6 +543,12 @@
             </select>
         </div>
         
+        {% if ada_seliaan %}
+        <label id="togol-saya" class="flex items-center gap-2 text-xs font-bold text-slate-600 bg-blue-50 border border-blue-100 rounded-xl px-3 py-2 cursor-pointer select-none whitespace-nowrap">
+            <input type="checkbox" name="saya" value="1" class="w-4 h-4 accent-blue-600" {% if saya_sahaja %}checked{% endif %} onchange="this.form.submit()">
+            Fasiliti saya sahaja
+        </label>
+        {% endif %}
         <div class="flex items-center justify-between w-full md:w-auto mt-2 md:mt-0">
             <button type="submit" class="filter-btn w-full md:w-auto justify-center">
                 <i class="fas fa-filter"></i> Tapis
@@ -558,9 +575,13 @@
             </thead>
             <tbody>
                 {% for fp in fasiliti %}
-                <tr>
-                    <td>{{ forloop.counter }}</td>
-                    <td><strong>{{ fp.maklumat_asas.nama_fasiliti }}</strong></td>
+                <tr {% if fp.seliaan_saya %}class="baris-seliaan" style="background:#eff6ff;"{% endif %}>
+                    <td>{{ fasiliti.start_index|add:forloop.counter0 }}</td>
+                    <td>
+                        <strong>{{ fp.maklumat_asas.nama_fasiliti }}</strong>
+                        {% if fp.seliaan_saya %}<span class="ml-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-600 text-white align-middle"><i class="fas fa-thumbtack text-[8px]"></i> Seliaan saya</span>{% endif %}
+                        <span class="block text-[11px] text-slate-400 font-semibold">Profil {{ fp.tahun }}</span>
+                    </td>
                     <td style="font-family:monospace;">{{ fp.maklumat_asas.kod_fasiliti|default:"-" }}</td>
                     <td>{{ fp.maklumat_asas.get_jenis_fasiliti_display|default:"-" }}</td>
                     <td>{{ fp.maklumat_asas.get_negeri_display|default:"-" }}</td>
@@ -580,18 +601,18 @@
                             <a href="{% url 'home:detail_fasiliti' fp.pk %}" class="action-btn btn-view">
                                 <i class="fas fa-eye"></i> Lihat
                             </a>
-                            {% if not is_tm %}
+                            {% if fp.boleh_edit %}
                             <a href="{% url 'home:pilih_modul' fp.pk %}" class="action-btn" style="background:#fef3c7; color:#d97706;" title="Edit">
                                 <i class="fas fa-pen"></i> Edit
                             </a>
-                            {% if request.user.is_superuser or request.user.is_staff %}
+                            {% endif %}
+                            {% if boleh_padam %}
                             <form method="post" action="{% url 'home:padam_fasiliti' fp.pk %}" onsubmit="return confirm('Pasti mahu memadam profil ini?');" style="display:inline;">
                                 {% csrf_token %}
                                 <button type="submit" class="action-btn" style="background:#fee2e2; color:#dc2626;" title="Padam">
                                     <i class="fas fa-trash"></i> Padam
                                 </button>
                             </form>
-                            {% endif %}
                             {% endif %}
                         </div>
                     </td>
@@ -612,23 +633,15 @@
     {% if fasiliti.has_other_pages %}
     <div class="pagination">
         {% if fasiliti.has_previous %}
-            <a href="?page=1{% if carian %}&carian={{ carian }}{% endif %}{% if negeri_filter %}&negeri={{ negeri_filter }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}">
-                <i class="fas fa-angle-double-left"></i>
-            </a>
-            <a href="?page={{ fasiliti.previous_page_number }}{% if carian %}&carian={{ carian }}{% endif %}{% if negeri_filter %}&negeri={{ negeri_filter }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}">
-                <i class="fas fa-angle-left"></i>
-            </a>
+            <a href="?page=1{% if parameter_halaman %}&{{ parameter_halaman }}{% endif %}"><i class="fas fa-angle-double-left"></i></a>
+            <a href="?page={{ fasiliti.previous_page_number }}{% if parameter_halaman %}&{{ parameter_halaman }}{% endif %}"><i class="fas fa-angle-left"></i></a>
         {% endif %}
-        
+
         <span class="current">Halaman {{ fasiliti.number }} daripada {{ fasiliti.paginator.num_pages }}</span>
-        
+
         {% if fasiliti.has_next %}
-            <a href="?page={{ fasiliti.next_page_number }}{% if carian %}&carian={{ carian }}{% endif %}{% if negeri_filter %}&negeri={{ negeri_filter }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}">
-                <i class="fas fa-angle-right"></i>
-            </a>
-            <a href="?page={{ fasiliti.paginator.num_pages }}{% if carian %}&carian={{ carian }}{% endif %}{% if negeri_filter %}&negeri={{ negeri_filter }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}">
-                <i class="fas fa-angle-double-right"></i>
-            </a>
+            <a href="?page={{ fasiliti.next_page_number }}{% if parameter_halaman %}&{{ parameter_halaman }}{% endif %}"><i class="fas fa-angle-right"></i></a>
+            <a href="?page={{ fasiliti.paginator.num_pages }}{% if parameter_halaman %}&{{ parameter_halaman }}{% endif %}"><i class="fas fa-angle-double-right"></i></a>
         {% endif %}
     </div>
     {% endif %}

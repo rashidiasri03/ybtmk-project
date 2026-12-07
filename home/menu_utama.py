@@ -103,7 +103,7 @@ def bina_menu(user, url_semasa=''):
         ]))
 
     profiling = [p('senarai_fasiliti', 'Senarai Fasiliti', 'fa-hospital-alt')]
-    if peranan in ('superuser', 'admin', 'jkn'):
+    if peranan in ('superuser', 'admin'):   # ditutup untuk JKN (keputusan 5A)
         profiling.append(p('tambah_fasiliti', 'Tambah Fasiliti', 'fa-plus-circle'))
     aset = p('aset_kenderaan_list', 'Aset Kenderaan', 'fa-ambulance')
     profiling.append(aset)
@@ -120,6 +120,10 @@ def bina_menu(user, url_semasa=''):
     if peranan in ('superuser', 'admin'):
         pengurusan = [p('urus_templat', 'Urus Templat', 'fa-file-excel'),
                       p('senarai_syarikat_servis', 'Syarikat Servis Kenderaan', 'fa-tools')]
+        if peranan == 'admin':
+            # Admin boleh urus akaun biasa/JKN/TM (akaun Superadmin & Admin lain dilindungi - lihat views)
+            pengurusan += [p('urus_pengguna', 'Urus Pengguna', 'fa-users-cog'),
+                           p('tambah_pengguna', 'Tambah Pengguna', 'fa-user-plus')]
         if peranan == 'superuser':
             pengurusan.append(p('tetapan_kesiagaan', 'Tetapan Kesiagaan', 'fa-sliders-h'))
             pengurusan.append(p('django_admin', 'Django Admin', 'fa-shield-alt', url='/admin/'))

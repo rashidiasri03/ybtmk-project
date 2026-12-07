@@ -69,10 +69,10 @@
                             <span class="text-white/90 text-sm font-semibold">Cetak</span>
                         </button>
                         
-                        <button onclick="window.location.href='{% url 'home:pilih_modul' fp.pk %}'" class="group flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-500 hover:to-blue-600 text-white text-sm font-semibold transition-all duration-300 shadow-lg shadow-blue-500/25 hover:shadow-blue-500/40" type="button">
+                        {% if boleh_edit %}<button onclick="window.location.href='{% url 'home:pilih_modul' fp.pk %}'" class="group flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-500 hover:to-blue-600 text-white text-sm font-semibold transition-all duration-300 shadow-lg shadow-blue-500/25 hover:shadow-blue-500/40" type="button">
                             <i class="fas fa-edit"></i>
                             <span>Edit</span>
-                        </button>
+                        </button>{% endif %}
                     </div>
                     
                     <div class="flex items-center gap-3 pl-4 border-l border-white/10">
@@ -83,7 +83,7 @@
                             <div class="hidden lg:block">
                                 <p class="text-sm font-semibold text-white leading-tight max-w-[140px] truncate">{{ request.user.get_full_name|default:request.user.username }}</p>
                                 <p class="text-[11px] text-blue-300/80 font-medium leading-tight">
-                                    {% if request.user.is_superuser %}Superadmin{% elif request.user.is_staff %}Admin{% else %}Pengguna{% endif %}
+                                    {{ label_peranan }}
                                 </p>
                             </div>
                         </div>

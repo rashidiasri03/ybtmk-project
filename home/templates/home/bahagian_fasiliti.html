@@ -214,6 +214,7 @@
 
     <div class="flex flex-wrap justify-center gap-6">
 
+        {% if boleh_tambah %}
         <!-- TAMBAH PROFIL -->
         <a href="{% url 'home:tambah_fasiliti' %}" class="mod-card active-card fade-in"
            style="--accent:#2563eb;--icon-bg:#eff6ff;--icon-color:#2563eb;--icon-shadow:rgba(37,99,235,.28);animation-delay:.14s;">
@@ -228,6 +229,7 @@
                 Aktif
             </span>
         </a>
+        {% endif %}
 
         <!-- SENARAI FASILITI -->
         <a href="{% url 'home:senarai_fasiliti' %}" class="mod-card fade-in"
