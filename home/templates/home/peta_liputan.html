@@ -1,0 +1,198 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1.0">
+    <title>Peta Liputan Ambulans | YBTMK</title>
+    <link rel="icon" type="image/png" href="{% static 'home/images/jata negara.png' %}">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .titik-warna { display:inline-block; width:11px; height:11px; border-radius:50%; border:2px solid #fff; box-shadow:0 0 0 1px #cbd5e1; flex:none; }
+        .maplibregl-popup-content { border-radius: 12px; padding: 12px 14px; font-family: 'Inter', sans-serif; box-shadow: 0 8px 24px rgba(15,23,42,.18); }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen antialiased">
+    {% if is_tm %}{% include 'home/_topbar_tm.html' with aktif='aset' %}{% endif %}
+    <nav class="bg-white border-b border-slate-200{% if not is_tm %} sticky top-0 z-40{% endif %}" aria-label="Peta liputan">
+        <div class="max-w-7xl mx-auto px-4 h-14 flex items-center gap-3">
+            {% if not is_tm %}{% include 'home/_butang_menu.html' %}{% endif %}
+            <div class="min-w-0 flex-1">
+                <h1 class="text-sm font-extrabold text-slate-800 truncate">Peta Liputan Ambulans</h1>
+                <p class="text-[11px] text-slate-500 truncate">{% if is_admin or is_tm %}Semua fasiliti{% else %}Fasiliti seliaan anda{% endif %} · warna ikut kesiagaan ambulans di setiap fasiliti</p>
+            </div>
+            <a href="{% url 'home:pemuka_kenderaan' %}" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 shrink-0"><i class="fas fa-chart-line sm:mr-1"></i><span class="hidden sm:inline">Pemuka</span></a>
+        </div>
+    </nav>
+
+    <main class="max-w-7xl mx-auto px-4 py-5 space-y-4">
+        <section class="grid grid-cols-2 lg:grid-cols-4 gap-3" aria-label="Ringkasan liputan">
+            <div class="bg-white rounded-2xl border border-slate-200 p-4"><p class="text-xs font-bold text-slate-500">Fasiliti</p><p class="text-2xl font-extrabold text-slate-900">{{ l.jumlah_fasiliti }}</p></div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4"><p class="text-xs font-bold text-slate-500">Fasiliti dengan ambulans</p><p class="text-2xl font-extrabold text-slate-900">{{ l.dengan_ambulan }}</p></div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4"><p class="text-xs font-bold text-slate-500">Ambulans siaga</p><p class="text-2xl font-extrabold text-slate-900">{{ l.amb_siaga }}<span class="text-base text-slate-400"> / {{ l.amb }}</span></p></div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4"><p class="text-xs font-bold text-slate-500">Kesiagaan ambulans</p><p class="text-2xl font-extrabold text-slate-900">{% if l.kadar_amb is not None %}{{ l.kadar_amb }}%{% else %}—{% endif %}</p></div>
+        </section>
+
+        <section class="grid grid-cols-1 lg:grid-cols-4 gap-4">
+            <div class="lg:col-span-3 bg-white rounded-2xl border border-slate-200 overflow-hidden relative">
+                <div id="peta-liputan" class="h-[460px] md:h-[560px] w-full" role="region" aria-label="Peta fasiliti mengikut kesiagaan ambulans"></div>
+                <p id="peta-ralat" hidden class="absolute inset-0 flex items-center justify-center text-sm text-slate-500 bg-slate-50 p-6 text-center">Peta tidak dapat dimuatkan (sambungan internet). Ringkasan &amp; jadual daerah di bawah masih tepat.</p>
+            </div>
+            <aside class="bg-white rounded-2xl border border-slate-200 p-4 space-y-4" aria-label="Penapis peta">
+                <fieldset>
+                    <legend class="text-xs font-extrabold text-slate-700 mb-2">Kategori fasiliti</legend>
+                    {% for c in l.kategori %}
+                    <label class="flex items-center gap-2 py-1 text-xs text-slate-700 cursor-pointer">
+                        <input type="checkbox" class="penapis-kategori rounded" value="{{ c.kod }}" checked>
+                        <span class="titik-warna" data-warna="{{ c.kod }}"></span>
+                        <span class="flex-1">{{ c.label }}</span><b class="text-slate-800">{{ c.bil }}</b>
+                    </label>
+                    {% endfor %}
+                </fieldset>
+                <div>
+                    <label for="penapis-jenis" class="block text-xs font-extrabold text-slate-700 mb-1">Jenis fasiliti</label>
+                    <select id="penapis-jenis" class="w-full border border-slate-200 rounded-xl px-2 py-2 text-xs">
+                        <option value="">Semua jenis</option>
+                        {% for j in l.jenis_fasiliti %}<option value="{{ j }}">{{ j }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label for="penapis-negeri" class="block text-xs font-extrabold text-slate-700 mb-1">Negeri</label>
+                    <select id="penapis-negeri" class="w-full border border-slate-200 rounded-xl px-2 py-2 text-xs">
+                        <option value="">Semua negeri</option>
+                        {% for n in l.negeri %}<option value="{{ n }}">{{ n }}</option>{% endfor %}
+                    </select>
+                </div>
+                <p class="text-xs text-slate-600" aria-live="polite"><b id="bil-dipapar">{{ l.titik|length }}</b> fasiliti dipaparkan pada peta</p>
+                <p class="text-[11px] text-slate-400 leading-relaxed">Kategori dikira daripada ambulans operasi di setiap fasiliti (Lupus tidak dikira). Klik titik untuk butiran.{% if l.tanpa_gps %} {{ l.tanpa_gps|length }} fasiliti tiada koordinat GPS dan tidak dapat dipaparkan.{% endif %}</p>
+            </aside>
+        </section>
+
+        <section class="bg-white rounded-2xl border border-slate-200 p-5" aria-labelledby="tajuk-daerah">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 id="tajuk-daerah" class="text-sm font-extrabold text-slate-800">Liputan ikut daerah</h2>
+                <p class="text-[11px] text-slate-500">Daerah tanpa ambulans siaga dan kadar terendah di atas</p>
+            </div>
+            <div class="overflow-x-auto max-h-[420px] overflow-y-auto mt-3 border border-slate-100 rounded-xl">
+                <table class="w-full text-xs" id="jadual-daerah">
+                    <thead class="bg-slate-50 text-slate-500 text-[10px] uppercase font-bold sticky top-0">
+                        <tr><th class="px-3 py-2 text-left">Negeri</th><th class="px-3 py-2 text-left">Daerah</th><th class="px-3 py-2 text-right">Fasiliti</th>
+                            <th class="px-3 py-2 text-right">Tanpa ambulans</th><th class="px-3 py-2 text-right">Ambulans siaga</th><th class="px-3 py-2 text-right">% siaga</th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        {% for d in l.daerah %}
+                        <tr data-negeri="{{ d.negeri }}">
+                            <td class="px-3 py-2 text-slate-600">{{ d.negeri }}</td>
+                            <td class="px-3 py-2 font-semibold text-slate-800">{{ d.daerah }}</td>
+                            <td class="px-3 py-2 text-right">{{ d.fasiliti }}</td>
+                            <td class="px-3 py-2 text-right">{{ d.tanpa_ambulan }}</td>
+                            <td class="px-3 py-2 text-right">{{ d.siaga }} / {{ d.amb }}</td>
+                            <td class="px-3 py-2 text-right font-bold {% if d.kadar is None %}text-slate-400{% elif d.kadar < 50 %}text-red-700{% elif d.kadar < 100 %}text-amber-700{% else %}text-green-700{% endif %}">{% if d.kadar is not None %}{{ d.kadar }}%{% else %}Tiada ambulans{% endif %}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="6" class="px-3 py-6 text-center text-slate-400">Tiada fasiliti dalam skop anda.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        {% if l.tanpa_gps %}
+        <details class="bg-white rounded-2xl border border-slate-200 p-5">
+            <summary class="text-sm font-bold text-slate-700 cursor-pointer">Fasiliti tanpa koordinat GPS ({{ l.tanpa_gps|length }})</summary>
+            <ul class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-1 text-xs text-slate-600 max-h-64 overflow-y-auto">
+                {% for f in l.tanpa_gps %}<li>{{ f.n }} <span class="text-slate-400">· {{ f.d }}, {{ f.s }} · {{ f.a }} ambulans</span></li>{% endfor %}
+            </ul>
+        </details>
+        {% endif %}
+    </main>
+
+    {{ titik_json|json_script:"data-liputan" }}
+    <script>
+    (function () {
+        var WARNA = { {% for kod, w in kategori_warna %}'{{ kod }}': '{{ w }}'{% if not forloop.last %}, {% endif %}{% endfor %} };
+        var LABEL = { {% for c in l.kategori %}'{{ c.kod }}': '{{ c.label|escapejs }}'{% if not forloop.last %}, {% endif %}{% endfor %} };
+        document.querySelectorAll('[data-warna]').forEach(function (e) { e.style.background = WARNA[e.getAttribute('data-warna')]; });
+        var titik = JSON.parse(document.getElementById('data-liputan').textContent).titik;
+        var elJenis = document.getElementById('penapis-jenis'), elNegeri = document.getElementById('penapis-negeri');
+
+        function ditapis() {
+            var kat = {};
+            document.querySelectorAll('.penapis-kategori').forEach(function (c) { kat[c.value] = c.checked; });
+            var j = elJenis.value, n = elNegeri.value;
+            return titik.filter(function (r) { return kat[r.k] && (!j || r.j === j) && (!n || r.s === n); });
+        }
+        function geojson(senarai) {
+            return { type: 'FeatureCollection', features: senarai.map(function (r) {
+                return { type: 'Feature', geometry: { type: 'Point', coordinates: [r.x, r.y] }, properties: { i: titik.indexOf(r), k: r.k } };
+            }) };
+        }
+        function kemasJadual() {
+            var n = elNegeri.value;
+            document.querySelectorAll('#jadual-daerah tbody tr[data-negeri]').forEach(function (tr) { tr.hidden = !!n && tr.getAttribute('data-negeri') !== n; });
+        }
+        function el(tag, kelas, teks) { var e = document.createElement(tag); if (kelas) e.className = kelas; if (teks !== undefined) e.textContent = teks; return e; }
+        function kandunganPopup(r) {
+            var d = el('div');
+            d.appendChild(el('p', 'text-sm font-extrabold text-slate-800', r.n));
+            d.appendChild(el('p', 'text-[11px] text-slate-500 mb-1.5', [r.j, r.d, r.s].filter(Boolean).join(' · ')));
+            var k = el('p', 'text-xs font-bold flex items-center gap-1.5');
+            var t = el('span', 'titik-warna'); t.style.background = WARNA[r.k]; k.appendChild(t); k.appendChild(document.createTextNode(LABEL[r.k]));
+            d.appendChild(k);
+            if (r.a) d.appendChild(el('p', 'text-xs text-slate-700 mt-1', 'Ambulans: ' + r.sg + ' siaga, ' + r.t + ' perlu tindakan, ' + r.ts + ' tidak siaga'));
+            if (r.l) d.appendChild(el('p', 'text-xs text-slate-500', 'Kenderaan lain: ' + r.l));
+            if (r.u && r.u.charAt(0) === '/' && r.u.charAt(1) !== '/') {
+                var a = el('a', 'inline-block mt-2 text-xs font-bold text-blue-700', 'Lihat kenderaan →'); a.href = r.u; d.appendChild(a);
+            }
+            return d;
+        }
+        var peta = null;
+        function kemas(muatSemula) {
+            var s = ditapis();
+            document.getElementById('bil-dipapar').textContent = s.length;
+            kemasJadual();
+            if (!peta || !peta.getSource || !peta.getSource('liputan')) return;
+            peta.getSource('liputan').setData(geojson(s));
+            if (muatSemula && s.length) {
+                var b = new maplibregl.LngLatBounds();
+                s.forEach(function (r) { b.extend([r.x, r.y]); });
+                peta.fitBounds(b, { padding: 50, maxZoom: 11, duration: 600 });
+            }
+        }
+        document.querySelectorAll('.penapis-kategori').forEach(function (c) { c.addEventListener('change', function () { kemas(false); }); });
+        elJenis.addEventListener('change', function () { kemas(false); });
+        elNegeri.addEventListener('change', function () { kemas(true); });
+
+        window.__petaLiputan = { ditapis: ditapis, kandunganPopup: kandunganPopup };
+        if (typeof maplibregl === 'undefined' || !maplibregl.Map) {
+            document.getElementById('peta-ralat').hidden = false;
+            kemasJadual();
+            return;
+        }
+        peta = new maplibregl.Map({ container: 'peta-liputan', style: 'https://tiles.openfreemap.org/styles/bright', center: [109.5, 4.2], zoom: 5,
+                                    attributionControl: { compact: true } });
+        peta.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+        peta.on('load', function () {
+            peta.addSource('liputan', { type: 'geojson', data: geojson(ditapis()) });
+            peta.addLayer({ id: 'liputan-titik', type: 'circle', source: 'liputan', paint: {
+                'circle-color': ['match', ['get', 'k'], 'penuh', WARNA.penuh, 'sebahagian', WARNA.sebahagian, 'tiada_siaga', WARNA.tiada_siaga, WARNA.tiada_ambulan],
+                'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, ['case', ['==', ['get', 'k'], 'tiada_ambulan'], 2.5, 5], 11, ['case', ['==', ['get', 'k'], 'tiada_ambulan'], 5, 9]],
+                'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1.2 } });
+            peta.on('click', 'liputan-titik', function (e) {
+                var r = titik[e.features[0].properties.i];
+                new maplibregl.Popup({ offset: 10, maxWidth: '280px' }).setLngLat([r.x, r.y]).setDOMContent(kandunganPopup(r)).addTo(peta);
+            });
+            peta.on('mouseenter', 'liputan-titik', function () { peta.getCanvas().style.cursor = 'pointer'; });
+            peta.on('mouseleave', 'liputan-titik', function () { peta.getCanvas().style.cursor = ''; });
+            kemas(true);
+        });
+    })();
+    </script>
+    {% include 'home/_laci_menu.html' %}
+</body>
+</html>

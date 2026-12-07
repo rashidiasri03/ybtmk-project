@@ -36,8 +36,20 @@ from .medan_profiling import (
     isi_medan_dari_borang, padam_fail_lama,
 )
 
+def _next_selamat(request):
+    """Alamat ?next= (cth. dari imbasan Kod QR kenderaan) - hanya laluan dalam laman ini sendiri."""
+    from django.utils.http import url_has_allowed_host_and_scheme
+    nxt = request.POST.get('next') or request.GET.get('next') or ''
+    if nxt and url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        return nxt
+    return ''
+
+
 def custom_login(request):
+    nxt = _next_selamat(request)
     if request.user.is_authenticated:
+        if nxt:
+            return redirect(nxt)
         if request.user.is_superuser:
             return redirect('home:superadmin')
         return redirect('home:peta_fasiliti')
@@ -46,12 +58,14 @@ def custom_login(request):
         if form.is_valid():
             user = form.get_user()
             auth.login(request, user)
+            if nxt:
+                return redirect(nxt)
             if user.is_superuser:
                 return redirect('home:superadmin')
             return redirect('home:peta_fasiliti')
     else:
         form = AuthenticationForm(request)
-    return render(request, 'home/login.html', {'form': form})
+    return render(request, 'home/login.html', {'form': form, 'next': nxt})
 
 # Peta langkah → (atribut pada FacilityProfile, ModelClass)
 CLUSTER_ATTR_MAP = [

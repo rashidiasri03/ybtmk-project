@@ -15,16 +15,22 @@ from django.db import transaction
 from django.db.models import Count, Sum
 from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+import uuid
+from urllib.parse import quote
+
 from django.templatetags.static import static
 from django.urls import reverse
+from django.utils.safestring import mark_safe
 
 from . import kenderaan as kd
+from . import kenderaan_excel as kx
+from . import qr as qrkod
 from .forms import (AsetKenderaanForm, ItemSemakanFormSet, RekodPenyelenggaraanForm, SemakanKesiagaanForm,
                     SyarikatServisForm, TetapanKesiagaanForm)
 from .medan_profiling import padam_fail_lama
 from .menu_utama import peranan_pengguna
-from .models import (AsetKenderaan, ItemSemakanKesiagaan, MaklumatAsas, RekodPenyelenggaraan, SemakanKesiagaan,
-                     SyarikatServisKenderaan, TetapanKesiagaan)
+from .models import (AsetKenderaan, FacilityProfile, ItemSemakanKesiagaan, MaklumatAsas, RekodPenyelenggaraan,
+                     SemakanKesiagaan, SyarikatServisKenderaan, TetapanKesiagaan)
 
 SAIZ_HALAMAN = 50
 
@@ -502,3 +508,227 @@ def tetapan_kesiagaan(request):
     konteks = _konteks_asas(request)
     konteks.update({'form': form, 'formset': formset, 'tetapan': tetapan})
     return render(request, 'home/tetapan_kesiagaan.html', konteks)
+
+
+# ══════════════════════════════════════════════════════════════════
+# Fasa K4: Excel (eksport / templat / import), Kod QR, Peta Liputan
+# ══════════════════════════════════════════════════════════════════
+XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+_SESI_IMPORT = 'import_kenderaan'
+
+
+def _senarai_ditapis(request, kecuali_lupus=False):
+    """Kenderaan dalam skop pengguna, ikut penapis GET yang sama seperti senarai (termasuk kesiagaan)."""
+    asas_qs = kd.skop_kenderaan(request.user)
+    semua = kd.lampir_kesiagaan(list(asas_qs), tetapan=TetapanKesiagaan.semasa())
+    ikut_pk = {k.pk: k for k in semua}
+    qs, nilai = kd.tapis_kenderaan(asas_qs, request.GET)
+    qs = qs.order_by('profil_fasiliti__maklumat_asas__nama_fasiliti', 'no_pendaftaran')
+    senarai = [ikut_pk[pk] for pk in qs.values_list('pk', flat=True) if pk in ikut_pk]
+    tahap = request.GET.get('kesiagaan', '')
+    nilai['kesiagaan'] = tahap if tahap in dict(kd.TAHAP_KESIAGAAN) else ''
+    if nilai['kesiagaan']:
+        senarai = [k for k in senarai if k.kesiagaan['tahap'] == nilai['kesiagaan']]
+    if kecuali_lupus:
+        senarai = [k for k in senarai if k.status != 'lupus']
+    return senarai, nilai
+
+
+def _penerangan_penapis(nilai):
+    label = {'jenis': dict(AsetKenderaan.JENIS), 'status': dict(AsetKenderaan.STATUS), 'negeri': dict(MaklumatAsas.NEGERI_CHOICES),
+             'kesiagaan': dict(kd.TAHAP_KESIAGAAN),
+             'kontrak': {'tamat': 'Kontrak tamat', 'hampir_tamat': 'Kontrak hampir tamat', 'tiada': 'Tiada kontrak'}}
+    bahagian = []
+    for kunci, nama in (('q', 'Carian'), ('fasiliti', 'Fasiliti'), ('jenis', 'Jenis'), ('status', 'Status'), ('negeri', 'Negeri'),
+                        ('kesiagaan', 'Kesiagaan'), ('kontrak', 'Kontrak')):
+        if nilai.get(kunci):
+            bahagian.append(f"{nama}: {label.get(kunci, {}).get(nilai[kunci], nilai[kunci])}")
+    return ' · '.join(bahagian) or 'Tiada (semua kenderaan dalam skop)'
+
+
+@login_required
+def eksport_kenderaan(request):
+    """Muat turun Excel senarai kenderaan - semua peranan, ikut skop & penapis semasa."""
+    senarai, nilai = _senarai_ditapis(request)
+    hari_ini = kd.hari_ini_malaysia()
+    peranan = peranan_pengguna(request.user)
+    maklumat = [
+        ('Dijana pada', datetime.datetime.now(kd._zon_malaysia()).strftime('%d/%m/%Y %H:%M') + ' (waktu Malaysia)'),
+        ('Dijana oleh', f"{request.user.get_full_name() or request.user.username} ({peranan})"),
+        ('Skop', 'Semua fasiliti' if kd.lihat_semua(request.user) else 'Fasiliti seliaan: ' + ', '.join(kd.fasiliti_seliaan(request.user))),
+        ('Penapis', _penerangan_penapis(nilai)),
+        ('Bilangan kenderaan', len(senarai)),
+        ('Nota', 'Kesiagaan dikira automatik oleh sistem pada masa fail dijana.'),
+    ]
+    respons = HttpResponse(kx.eksport_xlsx(senarai, maklumat, hari_ini), content_type=XLSX)
+    respons['Content-Disposition'] = f'attachment; filename="kenderaan_{hari_ini:%Y%m%d}.xlsx"'
+    return respons
+
+
+def _fasiliti_dibenarkan(user):
+    """{nama fasiliti: pk profil} yang pengguna boleh daftar kenderaan (profil tahun terkini jika ada beberapa)."""
+    hasil = {}
+    for pk, nama, tahun in (kd.skop_fasiliti_daftar(user).exclude(maklumat_asas__isnull=True)
+                            .order_by('tahun', 'pk').values_list('pk', 'maklumat_asas__nama_fasiliti', 'tahun')):
+        if nama:
+            hasil[nama] = pk          # disusun ikut tahun: yang terakhir (terkini) menang
+    return hasil
+
+
+@login_required
+def templat_import_kenderaan(request):
+    if not kd.boleh_tambah(request.user):
+        messages.error(request, 'Anda tidak mempunyai akses untuk mengimport kenderaan.')
+        return redirect('home:aset_kenderaan_list')
+    syarikat = list(SyarikatServisKenderaan.objects.order_by('nama_syarikat').values_list('nama_syarikat', flat=True))
+    respons = HttpResponse(kx.templat_xlsx(sorted(_fasiliti_dibenarkan(request.user)), syarikat), content_type=XLSX)
+    respons['Content-Disposition'] = 'attachment; filename="templat_import_kenderaan.xlsx"'
+    return respons
+
+
+@login_required
+def import_kenderaan(request):
+    """
+    Import kenderaan dari Excel (Superadmin, Admin, JKN - fasiliti seliaan sahaja).
+    Langkah 1: muat naik -> semak setiap baris -> pratonton (tiada apa disimpan).
+    Langkah 2: "Sahkan" -> simpan baris yang lulus. Plat yang sudah wujud dilangkau.
+    """
+    user = request.user
+    if not kd.boleh_tambah(user):
+        messages.error(request, 'Anda tidak mempunyai akses untuk mengimport kenderaan.')
+        return redirect('home:aset_kenderaan_list')
+    konteks = _konteks_asas(request)
+    konteks['maks_baris'] = kx.MAKS_BARIS_IMPORT
+
+    if request.method == 'POST' and request.POST.get('tindakan') == 'batal':
+        request.session.pop(_SESI_IMPORT, None)
+        messages.info(request, 'Import dibatalkan. Tiada kenderaan disimpan.')
+        return redirect('home:import_kenderaan')
+
+    if request.method == 'POST' and request.POST.get('tindakan') == 'sahkan':
+        sesi = request.session.get(_SESI_IMPORT)
+        if not sesi or sesi.get('token') != request.POST.get('token') or sesi.get('pengguna') != user.pk:
+            messages.error(request, 'Sesi import tamat atau tidak sah. Sila muat naik fail sekali lagi.')
+            return redirect('home:import_kenderaan')
+        dibenarkan = set(_fasiliti_dibenarkan(user).values())      # semak semula akses semasa menyimpan
+        sedia_ada = set(kd.dengan_plat_normal(AsetKenderaan.objects.all()).values_list('plat_normal', flat=True))
+        hari_ini = kd.hari_ini_malaysia()
+        disimpan, dilangkau, ditolak = [], [], 0
+        with transaction.atomic():
+            for b in sesi['baris']:
+                d = b['data']
+                np_ = kd.normal_plat(d['no_pendaftaran'])
+                if d['profil_fasiliti_id'] not in dibenarkan:
+                    ditolak += 1
+                    continue
+                if np_ in sedia_ada:                               # didaftarkan orang lain selepas pratonton
+                    dilangkau.append(d['no_pendaftaran'])
+                    continue
+                k = AsetKenderaan(
+                    profil_fasiliti_id=d['profil_fasiliti_id'], jenis_kenderaan=d['jenis_kenderaan'], model_kenderaan=d['model_kenderaan'],
+                    no_pendaftaran=d['no_pendaftaran'], no_chasis=d['no_chasis'], tahun_diterima=d['tahun_diterima'], status=d['status'],
+                    syarikat_servis_id=d['syarikat_servis_id'], odometer_km=d['odometer_km'],
+                    odometer_dikemaskini=hari_ini if d['odometer_km'] is not None else None,
+                    tarikh_servis_terakhir=datetime.date.fromisoformat(d['tarikh_servis_terakhir']) if d['tarikh_servis_terakhir'] else None,
+                    tarikh_servis_seterusnya=datetime.date.fromisoformat(d['tarikh_servis_seterusnya']) if d['tarikh_servis_seterusnya'] else None,
+                    km_servis_seterusnya=d['km_servis_seterusnya'],
+                )
+                k.dikemaskini_oleh = user
+                k.save()
+                sedia_ada.add(np_)
+                disimpan.append(d['no_pendaftaran'])
+        request.session.pop(_SESI_IMPORT, None)
+        request.session.pop('notis_kenderaan', None)
+        mesej = f'{len(disimpan)} kenderaan berjaya diimport dari "{sesi.get("nama_fail", "fail")}".'
+        if dilangkau:
+            mesej += f' {len(dilangkau)} dilangkau kerana sudah didaftarkan: {", ".join(dilangkau[:10])}{"…" if len(dilangkau) > 10 else ""}.'
+        if ditolak:
+            mesej += f' {ditolak} ditolak kerana fasiliti bukan dalam skop anda.'
+        messages.success(request, mesej)
+        return redirect('home:aset_kenderaan_list')
+
+    if request.method == 'POST':
+        fail = request.FILES.get('fail')
+        if not fail:
+            messages.error(request, 'Sila pilih fail Excel (.xlsx).')
+            return redirect('home:import_kenderaan')
+        if not fail.name.lower().endswith('.xlsx'):
+            messages.error(request, 'Hanya fail Excel .xlsx dibenarkan. Sila guna templat yang dimuat turun dari sistem.')
+            return redirect('home:import_kenderaan')
+        if fail.size > kx.MAKS_SAIZ_IMPORT:
+            messages.error(request, 'Saiz fail melebihi 5 MB.')
+            return redirect('home:import_kenderaan')
+        dibenarkan = _fasiliti_dibenarkan(user)
+        semua_nama = set(MaklumatAsas.objects.filter(facilityprofile__isnull=False).values_list('nama_fasiliti', flat=True))
+        sedia_ada = {}
+        for plat_n, nama in (kd.dengan_plat_normal(AsetKenderaan.objects.all())
+                             .values_list('plat_normal', 'profil_fasiliti__maklumat_asas__nama_fasiliti')):
+            sedia_ada[plat_n] = nama
+        syarikat = dict(SyarikatServisKenderaan.objects.values_list('nama_syarikat', 'pk'))
+        baris, ralat_fail = kx.baca_import(fail.read(), dibenarkan, semua_nama, sedia_ada, syarikat, kd.hari_ini_malaysia())
+        if ralat_fail and not baris:
+            messages.error(request, ralat_fail)
+            return redirect('home:import_kenderaan')
+        token = uuid.uuid4().hex
+        request.session[_SESI_IMPORT] = {'token': token, 'pengguna': user.pk, 'nama_fail': fail.name[:120],
+                                         'baris': [b for b in baris if b['status'] == 'ok']}
+        konteks.update({'langkah': 'pratonton', 'baris': baris, 'ringkasan': kx.ringkasan_import(baris), 'token': token,
+                        'ralat_fail': ralat_fail, 'nama_fail': fail.name})
+        return render(request, 'home/import_kenderaan.html', konteks)
+
+    konteks.update({'langkah': 'muat_naik', 'fasiliti_dibenarkan': sorted(_fasiliti_dibenarkan(user))})
+    return render(request, 'home/import_kenderaan.html', konteks)
+
+
+def _url_mutlak(request, laluan):
+    """URL penuh untuk kod QR. Di pelayan sebenar sentiasa https (Render di belakang proksi melaporkan http)."""
+    hos = request.get_host()
+    skema = 'https' if request.is_secure() or not hos.split(':')[0] in ('localhost', '127.0.0.1') else 'http'
+    return f'{skema}://{hos}{laluan}'
+
+
+@login_required
+def qr_kenderaan(request):
+    """Helaian pelekat Kod QR (A4) -> imbas untuk terus ke Semakan Kesiagaan. Untuk pengguna yang boleh mengemas kini."""
+    if not kd.boleh_tambah(request.user):
+        messages.error(request, 'Pelekat QR hanya untuk pengguna yang boleh mengemas kini kenderaan.')
+        return redirect('home:aset_kenderaan_list')
+    senarai, nilai = _senarai_ditapis(request, kecuali_lupus=True)
+    pk_pilih = request.GET.get('id', '')
+    if pk_pilih.isdigit():
+        senarai = [k for k in kd.lampir_kesiagaan(list(kd.skop_kenderaan(request.user).filter(pk=int(pk_pilih))))]
+    senarai = [k for k in senarai if kd.boleh_ubah(request.user, k)]
+    had = 120
+    pelekat = []
+    for k in senarai[:had]:
+        url = _url_mutlak(request, reverse('home:semakan_kesiagaan', args=[k.pk]))
+        asas = getattr(k.profil_fasiliti, 'maklumat_asas', None)
+        pelekat.append({'k': k, 'url': url, 'fasiliti': asas.nama_fasiliti if asas else '',
+                        'svg': mark_safe(qrkod.svg(url, saiz_modul=4))})   # SVG dijana sendiri: hanya nombor laluan
+    konteks = _konteks_asas(request)
+    konteks.update({'pelekat': pelekat, 'jumlah': len(senarai), 'had': had, 'penapis_teks': _penerangan_penapis(nilai),
+                    'satu': pk_pilih.isdigit()})
+    return render(request, 'home/qr_kenderaan.html', konteks)
+
+
+@login_required
+def peta_liputan(request):
+    """Peta Liputan Ambulans - semua peranan ikut skop (JKN: fasiliti seliaan sahaja)."""
+    user = request.user
+    fp = FacilityProfile.objects.exclude(maklumat_asas__isnull=True)
+    if not kd.lihat_semua(user):
+        fp = fp.filter(maklumat_asas__nama_fasiliti__in=kd.fasiliti_seliaan(user))
+    fasiliti = {}
+    for nama, jenis, negeri, daerah, lat, lng in (fp.order_by('tahun', 'pk').values_list(
+            'maklumat_asas__nama_fasiliti', 'maklumat_asas__jenis_fasiliti', 'maklumat_asas__negeri', 'maklumat_asas__daerah',
+            'maklumat_asas__latitud', 'maklumat_asas__longitud')):
+        if nama:   # satu rekod setiap nama fasiliti; profil tahun terkini menang
+            fasiliti[nama] = {'nama': nama, 'jenis': jenis, 'negeri': negeri, 'daerah': daerah, 'lat': lat, 'lng': lng}
+    kenderaan = kd.lampir_kesiagaan(list(kd.skop_kenderaan(user)), tetapan=TetapanKesiagaan.semasa())
+    asas_url = reverse('home:paparan_kenderaan')
+    data = kd.data_liputan(sorted(fasiliti.values(), key=lambda f: f['nama']), kenderaan, dict(MaklumatAsas.NEGERI_CHOICES),
+                           dict(MaklumatAsas.FACILITY_TYPE_CHOICES), lambda nama: f'{asas_url}?fasiliti={quote(nama)}')
+    konteks = _konteks_asas(request)
+    konteks.update({'l': data, 'titik_json': {'titik': data['titik']}, 'kategori_warna': [
+        ('penuh', '#0aac23'), ('sebahagian', '#fbb315'), ('tiada_siaga', '#dc3c3d'), ('tiada_ambulan', '#94a3b8')]})
+    return render(request, 'home/peta_liputan.html', konteks)

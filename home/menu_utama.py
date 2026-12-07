@@ -27,7 +27,9 @@ _PADANAN = {
     },
     'tambah_fasiliti': {'tambah_fasiliti'},
     'aset_kenderaan_list': {'aset_kenderaan_list', 'paparan_kenderaan', 'detail_kenderaan', 'tambah_kenderaan', 'edit_kenderaan',
-                            'semakan_kesiagaan', 'tambah_rekod_penyelenggaraan', 'edit_rekod_penyelenggaraan'},
+                            'semakan_kesiagaan', 'tambah_rekod_penyelenggaraan', 'edit_rekod_penyelenggaraan',
+                            'import_kenderaan', 'qr_kenderaan'},
+    'peta_liputan': {'peta_liputan'},
     'pemuka_kenderaan': {'pemuka_kenderaan'},
     'tugasan_kenderaan': {'tugasan_kenderaan'},
     'tetapan_kesiagaan': {'tetapan_kesiagaan'},
@@ -112,6 +114,7 @@ def bina_menu(user, url_semasa=''):
     else:
         profiling.append(p('pemuka_kenderaan', 'Pemuka Kesiagaan', 'fa-chart-line'))
         profiling.append(p('tugasan_kenderaan', 'Tugasan Kenderaan', 'fa-clipboard-check'))
+    profiling.append(p('peta_liputan', 'Liputan Ambulans', 'fa-map-marked'))
     kumpulan.append(('Profiling', profiling))
 
     if peranan in ('superuser', 'admin'):

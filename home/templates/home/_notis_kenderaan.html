@@ -1,0 +1,11 @@
+{% comment %} Kad loceng notifikasi kenderaan dalam menu (sisi & laci ☰). Angka ikut skop pengguna, dikira semula setiap 2 minit. {% endcomment %}
+{% if notis_kenderaan.operasi %}
+<a href="{{ notis_kenderaan.url }}" data-notis-kenderaan
+   class="flex items-center gap-3 mb-3 px-3 py-2.5 rounded-xl border transition-colors {% if notis_kenderaan.jumlah %}border-amber-300 border-opacity-40 bg-amber-400 bg-opacity-10 hover:bg-opacity-20{% else %}border-white border-opacity-10 hover:bg-white hover:bg-opacity-10{% endif %}">
+    <span class="relative shrink-0">
+        <i class="fas fa-bell {% if notis_kenderaan.jumlah %}text-amber-300{% else %}text-blue-300{% endif %}"></i>
+        {% if notis_kenderaan.jumlah %}<span class="absolute -top-2 -right-2.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center">{{ notis_kenderaan.jumlah }}</span>{% endif %}
+    </span>
+    <span class="text-xs leading-snug text-blue-100">{% if notis_kenderaan.jumlah %}<b class="text-white">{{ notis_kenderaan.jumlah }}</b> kenderaan perlu perhatian{% else %}<i class="fas fa-check-circle text-green-400 mr-1"></i>Semua kenderaan siaga{% endif %}</span>
+</a>
+{% endif %}

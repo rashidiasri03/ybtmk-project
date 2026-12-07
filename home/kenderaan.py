@@ -703,3 +703,103 @@ def data_pemuka(semua, kos_rekod, tarikh_semakan, label_negeri, tetapan, hari_in
         'mula_kos': mula,
         'mula_semakan': isnin,
     }
+
+
+# ── Peta Liputan Ambulans & Notifikasi (Fasa K4) ───────────────────
+KATEGORI_LIPUTAN = [
+    ('penuh', 'Semua ambulans siaga'),
+    ('sebahagian', 'Sebahagian ambulans siaga'),
+    ('tiada_siaga', 'Tiada ambulans siaga'),
+    ('tiada_ambulan', 'Tiada ambulans'),
+]
+
+
+def kategori_liputan(ambulan, siaga):
+    if not ambulan:
+        return 'tiada_ambulan'
+    if siaga == ambulan:
+        return 'penuh'
+    return 'sebahagian' if siaga else 'tiada_siaga'
+
+
+def data_liputan(fasiliti, kenderaan, label_negeri, label_jenis, url_fasiliti):
+    """
+    Peta Liputan Ambulans. FUNGSI TULEN.
+      fasiliti     : [{'nama', 'jenis', 'negeri', 'daerah', 'lat', 'lng'}] - satu rekod setiap nama fasiliti (dalam skop)
+      kenderaan    : kenderaan dalam skop dengan k.kesiagaan (lihat lampir_kesiagaan)
+      url_fasiliti : fungsi nama -> URL senarai kenderaan fasiliti itu
+    Kenderaan Lupus tidak dikira. Kategori ikut AMBULANS operasi di fasiliti itu.
+    """
+    ikut_nama = {}
+    for k in kenderaan:
+        t = k.kesiagaan['tahap']
+        if t == 'lupus':
+            continue
+        asas = getattr(k.profil_fasiliti, 'maklumat_asas', None)
+        if not asas:
+            continue
+        g = ikut_nama.setdefault(asas.nama_fasiliti, {'amb': 0, 'siaga': 0, 'tindakan': 0, 'tidak_siaga': 0, 'lain': 0})
+        if k.jenis_kenderaan == 'ambulan':
+            g['amb'] += 1
+            g[t] += 1
+        else:
+            g['lain'] += 1
+
+    titik, tanpa_gps, daerah = [], [], {}
+    kiraan = {kod: 0 for kod, _ in KATEGORI_LIPUTAN}
+    for f in fasiliti:
+        g = ikut_nama.get(f['nama'], {'amb': 0, 'siaga': 0, 'tindakan': 0, 'tidak_siaga': 0, 'lain': 0})
+        kat = kategori_liputan(g['amb'], g['siaga'])
+        kiraan[kat] += 1
+        negeri = label_negeri.get(f['negeri'], f['negeri'] or 'Tidak dinyatakan')
+        kunci = (negeri, (f['daerah'] or '').strip() or 'Tidak dinyatakan')
+        d = daerah.setdefault(kunci, {'negeri': kunci[0], 'daerah': kunci[1], 'fasiliti': 0, 'tanpa_ambulan': 0, 'amb': 0, 'siaga': 0})
+        d['fasiliti'] += 1
+        d['tanpa_ambulan'] += not g['amb']
+        d['amb'] += g['amb']
+        d['siaga'] += g['siaga']
+        ada_gps = f['lat'] is not None and f['lng'] is not None
+        rekod = {'n': f['nama'], 'j': label_jenis.get(f['jenis'], f['jenis'] or ''), 's': negeri, 'd': kunci[1], 'k': kat,
+                 'a': g['amb'], 'sg': g['siaga'], 't': g['tindakan'], 'ts': g['tidak_siaga'], 'l': g['lain'],
+                 'u': url_fasiliti(f['nama']) if (g['amb'] or g['lain']) else ''}
+        if ada_gps:
+            rekod['y'], rekod['x'] = round(float(f['lat']), 5), round(float(f['lng']), 5)
+            titik.append(rekod)
+        else:
+            tanpa_gps.append(rekod)
+    for d in daerah.values():
+        d['kadar'] = round(d['siaga'] * 100 / d['amb']) if d['amb'] else None
+    # Daerah paling memerlukan perhatian dahulu: tiada ambulans siaga, kemudian kadar terendah
+    senarai_daerah = sorted(daerah.values(), key=lambda d: (d['kadar'] if d['kadar'] is not None else -1, -d['tanpa_ambulan'],
+                                                               d['negeri'], d['daerah']))
+    amb = sum(g['amb'] for g in ikut_nama.values() if g)
+    siaga = sum(g['siaga'] for g in ikut_nama.values())
+    return {
+        'titik': titik, 'tanpa_gps': tanpa_gps, 'daerah': senarai_daerah, 'kiraan': kiraan,
+        'kategori': [{'kod': kod, 'label': label, 'bil': kiraan[kod]} for kod, label in KATEGORI_LIPUTAN],
+        'jumlah_fasiliti': len(fasiliti), 'dengan_ambulan': len(fasiliti) - kiraan['tiada_ambulan'],
+        'amb': amb, 'amb_siaga': siaga, 'kadar_amb': round(siaga * 100 / amb) if amb else None,
+        'jenis_fasiliti': sorted({r['j'] for r in titik + tanpa_gps if r['j']}),
+        'negeri': sorted({r['s'] for r in titik}),
+    }
+
+
+def notis_kenderaan(senarai, peranan, hari_ini=None):
+    """Notifikasi dalam sistem (loceng / banner selepas log masuk). FUNGSI TULEN, ikut skop pengguna."""
+    hari_ini = hari_ini or _hari_ini()
+    rk = ringkasan_kesiagaan(senarai)
+    operasi = [k for k in senarai if k.kesiagaan['tahap'] != 'lupus']
+    kontrak = [status_kontrak(k.syarikat_servis, hari_ini) for k in operasi]
+    item = []
+    if rk['tidak_siaga']:
+        item.append({'tahap': 'bahaya', 'teks': f"{rk['tidak_siaga']} kenderaan Tidak Siaga"})
+    if rk['tindakan']:
+        item.append({'tahap': 'amaran', 'teks': f"{rk['tindakan']} kenderaan Perlu Tindakan"})
+    if kontrak.count('tamat'):
+        item.append({'tahap': 'amaran', 'teks': f"{kontrak.count('tamat')} kenderaan dengan kontrak servis tamat"})
+    if kontrak.count('hampir_tamat'):
+        item.append({'tahap': 'amaran', 'teks': f"{kontrak.count('hampir_tamat')} kontrak servis tamat dalam {HARI_AMARAN_KONTRAK} hari"})
+    return {
+        'jumlah': rk['perlu_tindakan'], 'item': item, 'operasi': len(operasi),
+        'url_name': 'pemuka_kenderaan' if peranan == 'tm' else 'tugasan_kenderaan',
+    }

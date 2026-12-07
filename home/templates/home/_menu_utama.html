@@ -2,6 +2,7 @@
     Senarai pautan menu utama (gaya gelap). Data dari home/menu_utama.py melalui
     context processor 'menu_utama'. Digunakan oleh _sidebar.html dan _laci_menu.html.
 {% endcomment %}
+{% include 'home/_notis_kenderaan.html' %}
 {% for k in menu_utama %}
     {% if not forloop.first %}<div class="border-t border-white border-opacity-10 my-2"></div>{% endif %}
     <p class="px-4 text-xs font-semibold text-blue-400 uppercase tracking-wider mb-1 mt-2">{{ k.tajuk }}</p>

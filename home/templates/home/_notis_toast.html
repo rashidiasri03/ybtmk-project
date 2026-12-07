@@ -1,0 +1,37 @@
+{% comment %}
+    Banner notifikasi kenderaan - dipaparkan SEKALI selepas log masuk (lihat context_processors.notis_toast).
+    Disertakan oleh _sidebar, _laci_menu, _topbar_tm dan laman TM; salinan berganda dibuang oleh skrip di bawah.
+{% endcomment %}
+{% if notis_toast %}
+<div id="notis-toast" role="status" aria-live="polite"
+     style="position:fixed;right:20px;bottom:20px;z-index:4000;max-width:360px;width:calc(100% - 40px);"
+     class="bg-white text-slate-800 border border-slate-200 rounded-2xl shadow-2xl p-4">
+    <div class="flex items-start gap-3">
+        <span class="w-9 h-9 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0"><i class="fas fa-bell"></i></span>
+        <div class="flex-1 min-w-0">
+            <p class="text-sm font-extrabold text-slate-800">Notifikasi kenderaan</p>
+            <ul class="mt-1.5 space-y-1">
+                {% for i in notis_toast.item %}
+                <li class="flex items-center gap-2 text-xs text-slate-700">
+                    {% if i.tahap == 'bahaya' %}<i class="fas fa-times-circle text-red-600" aria-hidden="true"></i>{% else %}<i class="fas fa-exclamation-triangle text-amber-600" aria-hidden="true"></i>{% endif %}{{ i.teks }}
+                </li>
+                {% endfor %}
+            </ul>
+            <a href="{{ notis_toast.url }}" class="inline-flex items-center gap-1.5 mt-2.5 text-xs font-bold text-blue-700 hover:text-blue-900">Lihat butiran <i class="fas fa-arrow-right text-[10px]"></i></a>
+        </div>
+        <button type="button" data-tutup-notis class="w-7 h-7 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 shrink-0" aria-label="Tutup notifikasi"><i class="fas fa-times"></i></button>
+    </div>
+</div>
+<script>
+(function () {
+    var semua = document.querySelectorAll('#notis-toast');
+    for (var i = 1; i < semua.length; i++) semua[i].parentNode.removeChild(semua[i]);
+    var t = semua[0];
+    if (!t || t._sedia) return;
+    t._sedia = true;
+    var tutup = function () { if (t.parentNode) t.parentNode.removeChild(t); };
+    t.querySelector('[data-tutup-notis]').addEventListener('click', tutup);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') tutup(); });
+})();
+</script>
+{% endif %}

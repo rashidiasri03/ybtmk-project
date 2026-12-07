@@ -1,0 +1,131 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1.0">
+    <title>Import Kenderaan (Excel) | YBTMK</title>
+    <link rel="icon" type="image/png" href="{% static 'home/images/jata negara.png' %}">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>body { font-family: 'Inter', sans-serif; }</style>
+</head>
+<body class="bg-slate-50 min-h-screen antialiased">
+    <nav class="bg-white border-b border-slate-200 sticky top-0 z-40">
+        <div class="max-w-6xl mx-auto px-4 h-14 flex items-center gap-3">
+            {% include 'home/_butang_menu.html' %}
+            <div class="min-w-0 flex-1">
+                <h1 class="text-sm font-extrabold text-slate-800 truncate">Import Kenderaan dari Excel</h1>
+                <p class="text-[11px] text-slate-500 truncate">{% if is_admin %}Semua fasiliti{% else %}Fasiliti seliaan anda sahaja{% endif %} · pratonton &amp; semakan sebelum disimpan</p>
+            </div>
+            <a href="{% url 'home:aset_kenderaan_list' %}" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 shrink-0"><i class="fas fa-ambulance sm:mr-1"></i><span class="hidden sm:inline">Aset Kenderaan</span></a>
+        </div>
+    </nav>
+
+    <main class="max-w-6xl mx-auto px-4 py-5 space-y-5">
+        {% for msg in messages %}
+        <div class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium {% if msg.tags == 'success' %}bg-green-50 border border-green-200 text-green-700{% elif msg.tags == 'info' %}bg-blue-50 border border-blue-200 text-blue-700{% else %}bg-red-50 border border-red-200 text-red-700{% endif %}" role="alert">{{ msg }}</div>
+        {% endfor %}
+
+        {% if langkah == 'muat_naik' %}
+        <ol class="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
+            <li class="bg-white rounded-2xl border border-slate-200 p-4">
+                <p class="text-[10px] font-black text-blue-600 uppercase tracking-widest">Langkah 1</p>
+                <p class="font-bold text-slate-800 mt-1">Muat turun templat</p>
+                <p class="text-xs text-slate-500 mt-1">Senarai lungsur Jenis, Status, Fasiliti &amp; Syarikat sudah tersedia dalam templat.</p>
+                <a href="{% url 'home:templat_import_kenderaan' %}" class="inline-flex items-center gap-2 mt-3 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"><i class="fas fa-file-excel"></i> Templat Excel</a>
+            </li>
+            <li class="bg-white rounded-2xl border border-slate-200 p-4">
+                <p class="text-[10px] font-black text-blue-600 uppercase tracking-widest">Langkah 2</p>
+                <p class="font-bold text-slate-800 mt-1">Isi &amp; muat naik</p>
+                <p class="text-xs text-slate-500 mt-1">Satu kenderaan setiap baris, maksimum {{ maks_baris }} baris. Lajur bertanda * wajib.</p>
+            </li>
+            <li class="bg-white rounded-2xl border border-slate-200 p-4">
+                <p class="text-[10px] font-black text-blue-600 uppercase tracking-widest">Langkah 3</p>
+                <p class="font-bold text-slate-800 mt-1">Semak &amp; sahkan</p>
+                <p class="text-xs text-slate-500 mt-1">Sistem menyemak setiap baris. Tiada apa disimpan sehingga anda tekan <b>Sahkan</b>.</p>
+            </li>
+        </ol>
+
+        <form method="post" enctype="multipart/form-data" class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4" id="borang-import">
+            {% csrf_token %}
+            <label for="fail-import" class="block text-sm font-bold text-slate-700">Fail Excel (.xlsx, maksimum 5 MB)</label>
+            <input id="fail-import" type="file" name="fail" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required
+                   class="block w-full text-sm text-slate-600 file:mr-3 file:px-4 file:py-2 file:rounded-xl file:border-0 file:bg-blue-50 file:text-blue-700 file:font-bold border border-slate-200 rounded-xl p-2">
+            <div class="flex flex-wrap items-center gap-3">
+                <button type="submit" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold"><i class="fas fa-search mr-1.5"></i>Semak fail</button>
+                <p class="text-xs text-slate-500">No. pendaftaran yang sudah ada dalam sistem akan <b>dilangkau</b> - rekod sedia ada tidak diubah.</p>
+            </div>
+        </form>
+
+        <details class="bg-white rounded-2xl border border-slate-200 p-5">
+            <summary class="text-sm font-bold text-slate-700 cursor-pointer">Fasiliti yang anda boleh import ({{ fasiliti_dibenarkan|length }})</summary>
+            <ul class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-1 text-xs text-slate-600 max-h-64 overflow-y-auto">
+                {% for n in fasiliti_dibenarkan %}<li><i class="fas fa-hospital text-slate-300 mr-1.5"></i>{{ n }}</li>{% empty %}<li class="italic text-slate-400">Tiada fasiliti diperuntukkan kepada akaun anda.</li>{% endfor %}
+            </ul>
+        </details>
+        {% endif %}
+
+        {% if langkah == 'pratonton' %}
+        <section class="bg-white rounded-2xl border border-slate-200 p-5" aria-labelledby="tajuk-pratonton">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h2 id="tajuk-pratonton" class="text-base font-extrabold text-slate-800">Pratonton: {{ nama_fail }}</h2>
+                    <p class="text-xs text-slate-500 mt-0.5">{{ ringkasan.jumlah }} baris dibaca · tiada apa-apa disimpan lagi</p>
+                </div>
+                <div class="flex flex-wrap gap-2 text-xs font-bold" id="ringkasan-import">
+                    <span class="px-3 py-1.5 rounded-lg bg-green-50 text-green-700 border border-green-200"><i class="fas fa-check-circle mr-1"></i>{{ ringkasan.ok }} sedia disimpan</span>
+                    <span class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 border border-slate-200"><i class="fas fa-forward mr-1"></i>{{ ringkasan.langkau }} dilangkau</span>
+                    <span class="px-3 py-1.5 rounded-lg bg-red-50 text-red-700 border border-red-200"><i class="fas fa-times-circle mr-1"></i>{{ ringkasan.ralat }} ralat</span>
+                </div>
+            </div>
+            {% if ralat_fail %}<p class="mt-3 text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{{ ralat_fail }}</p>{% endif %}
+
+            <div class="overflow-x-auto mt-4 border border-slate-100 rounded-xl">
+                <table class="w-full text-left text-xs" id="jadual-import">
+                    <thead class="bg-slate-50 text-slate-500 font-bold uppercase text-[10px]">
+                        <tr><th class="px-3 py-2">Baris</th><th class="px-3 py-2">Keputusan</th><th class="px-3 py-2">No. Pendaftaran</th><th class="px-3 py-2">Jenis</th>
+                            <th class="px-3 py-2">Model</th><th class="px-3 py-2">Tahun</th><th class="px-3 py-2">Fasiliti</th><th class="px-3 py-2">Status</th><th class="px-3 py-2">Catatan</th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        {% for b in baris %}
+                        <tr data-status="{{ b.status }}" class="{% if b.status == 'ralat' %}bg-red-50{% elif b.status == 'langkau' %}bg-slate-50{% endif %}">
+                            <td class="px-3 py-2 text-slate-500">{{ b.baris }}</td>
+                            <td class="px-3 py-2 whitespace-nowrap font-bold">
+                                {% if b.status == 'ok' %}<span class="text-green-700"><i class="fas fa-check-circle mr-1"></i>Lulus</span>
+                                {% elif b.status == 'langkau' %}<span class="text-slate-500"><i class="fas fa-forward mr-1"></i>Dilangkau</span>
+                                {% else %}<span class="text-red-700"><i class="fas fa-times-circle mr-1"></i>Ralat</span>{% endif %}
+                            </td>
+                            <td class="px-3 py-2 font-bold text-slate-800 whitespace-nowrap">{{ b.paparan.plat }}</td>
+                            <td class="px-3 py-2">{{ b.paparan.jenis }}</td>
+                            <td class="px-3 py-2">{{ b.paparan.model }}</td>
+                            <td class="px-3 py-2">{{ b.paparan.tahun }}</td>
+                            <td class="px-3 py-2">{{ b.paparan.fasiliti }}</td>
+                            <td class="px-3 py-2 whitespace-nowrap">{{ b.paparan.status }}</td>
+                            <td class="px-3 py-2 {% if b.status == 'ralat' %}text-red-700{% else %}text-slate-500{% endif %}">{% for m in b.mesej %}<span class="block">{{ m }}</span>{% endfor %}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3 mt-5">
+                {% if ringkasan.ok %}
+                <form method="post">{% csrf_token %}
+                    <input type="hidden" name="tindakan" value="sahkan"><input type="hidden" name="token" value="{{ token }}">
+                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold"><i class="fas fa-save mr-1.5"></i>Sahkan &amp; simpan {{ ringkasan.ok }} kenderaan</button>
+                </form>
+                {% endif %}
+                <form method="post">{% csrf_token %}
+                    <input type="hidden" name="tindakan" value="batal">
+                    <button type="submit" class="px-5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-bold">{% if ringkasan.ok %}Batal{% else %}Muat naik fail lain{% endif %}</button>
+                </form>
+                {% if ringkasan.ralat %}<p class="text-xs text-slate-500">Baris bertanda <b class="text-red-700">Ralat</b> tidak akan disimpan. Betulkan dalam Excel dan muat naik semula jika perlu.</p>{% endif %}
+            </div>
+        </section>
+        {% endif %}
+    </main>
+    {% include 'home/_laci_menu.html' %}
+</body>
+</html>
