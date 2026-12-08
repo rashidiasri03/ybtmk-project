@@ -305,5 +305,6 @@ document.querySelectorAll('a[href^="#"]').forEach(a=>{
     a.addEventListener('click',e=>{e.preventDefault();document.querySelector(a.getAttribute('href'))?.scrollIntoView({behavior:'smooth',block:'start'});});
 });
 </script>
+{% include 'home/_loading.html' %}
 </body>
 </html>

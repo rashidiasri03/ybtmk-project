@@ -1,0 +1,130 @@
+{% comment %}
+Global Loading Overlay - YBTMK Dashboard
+Di-include tepat sebelum tag penutup body pada setiap halaman: {% include 'home/_loading.html' %}
+
+Muncul automatik apabila:
+  - pautan dalaman diklik (sidebar, Edit, Lihat, dll.)
+  - borang dihantar (selepas lulus validasi HTML5) - termasuk form.submit() dari JavaScript
+API manual (contoh untuk fetch/AJAX):
+  window.showLoading();  ...  window.hideLoading();
+Kecualikan sesuatu pautan/borang: tambah atribut  data-tanpa-loading
+{% endcomment %}
+<div id="ybtmk-loading" class="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/50 backdrop-blur-sm"
+     role="status" aria-live="polite" aria-hidden="true">
+    <span class="sr-only">Sedang memuatkan…</span>
+    <svg class="ybtmk-spinner" width="52" height="52" viewBox="0 0 52 52" aria-hidden="true" focusable="false">
+        <g transform="translate(26 26)">
+            <rect class="b" x="-1.6" y="-23" width="3.2" height="11" rx="1.6" transform="rotate(0)"   style="animation-delay:-1.100s"/>
+            <rect class="b" x="-1.6" y="-23" width="3.2" height="11" rx="1.6" transform="rotate(30)"  style="animation-delay:-1.000s"/>
+            <rect class="b" x="-1.6" y="-23" width="3.2" height="11" rx="1.6" transform="rotate(60)"  style="animation-delay:-0.900s"/>
+            <rect class="b" x="-1.6" y="-23" width="3.2" height="11" rx="1.6" transform="rotate(90)"  style="animation-delay:-0.800s"/>
+            <rect class="b" x="-1.6" y="-23" width="3.2" height="11" rx="1.6" transform="rotate(120)" style="animation-delay:-0.700s"/>
+            <rect class="b" x="-1.6" y="-23" width="3.2" height="11" rx="1.6" transform="rotate(150)" style="animation-delay:-0.600s"/>
+            <rect class="b" x="-1.6" y="-23" width="3.2" height="11" rx="1.6" transform="rotate(180)" style="animation-delay:-0.500s"/>
+            <rect class="b" x="-1.6" y="-23" width="3.2" height="11" rx="1.6" transform="rotate(210)" style="animation-delay:-0.400s"/>
+            <rect class="b" x="-1.6" y="-23" width="3.2" height="11" rx="1.6" transform="rotate(240)" style="animation-delay:-0.300s"/>
+            <rect class="b" x="-1.6" y="-23" width="3.2" height="11" rx="1.6" transform="rotate(270)" style="animation-delay:-0.200s"/>
+            <rect class="b" x="-1.6" y="-23" width="3.2" height="11" rx="1.6" transform="rotate(300)" style="animation-delay:-0.100s"/>
+            <rect class="b" x="-1.6" y="-23" width="3.2" height="11" rx="1.6" transform="rotate(330)" style="animation-delay:0s"/>
+        </g>
+    </svg>
+</div>
+<style>
+    /* Tersorok secara lalai. Guna kelas (bukan atribut hidden) supaya kelas "flex" Tailwind tidak mengatasinya. */
+    #ybtmk-loading { opacity: 0; visibility: hidden; pointer-events: none;
+                     transition: opacity .18s ease, visibility 0s linear .18s;
+                     -webkit-backdrop-filter: blur(4px); }
+    #ybtmk-loading.aktif { opacity: 1; visibility: visible; pointer-events: auto; cursor: progress;
+                           transition: opacity .18s ease, visibility 0s; }
+    /* 12 jejari: menyala berturutan ikut arah jam, putih/cyan lembut -> pudar */
+    #ybtmk-loading .b { fill: #e0f7ff; opacity: .12; animation: ybtmk-pudar 1.2s linear infinite; }
+    #ybtmk-loading:not(.aktif) .b { animation-play-state: paused; }
+    @keyframes ybtmk-pudar { 0% { opacity: 1; } 100% { opacity: .12; } }
+    @media (prefers-reduced-motion: reduce) { #ybtmk-loading .b { animation-duration: 2.4s; } }
+    @media print { #ybtmk-loading { display: none !important; } }
+</style>
+<script>
+(function () {
+    'use strict';
+    if (window.__ybtmkLoading) return;          // elak dipasang dua kali
+    window.__ybtmkLoading = true;
+
+    var el = document.getElementById('ybtmk-loading');
+    var LENGAH = 120;          // ms: navigasi pantas tidak menampakkan kelipan
+    var HAD_AUTO = 30000;      // ms: jaminan - overlay automatik tidak tersangkut selama-lamanya
+    var tLengah = null, tHad = null;
+
+    function papar(auto) {
+        clearTimeout(tLengah); clearTimeout(tHad);
+        tLengah = setTimeout(function () {
+            el.classList.add('aktif');
+            el.setAttribute('aria-hidden', 'false');
+        }, auto ? LENGAH : 0);
+        if (auto) tHad = setTimeout(sorok, HAD_AUTO);
+    }
+    function sorok() {
+        clearTimeout(tLengah); clearTimeout(tHad);
+        el.classList.remove('aktif');
+        el.setAttribute('aria-hidden', 'true');
+    }
+    window.showLoading = function () { papar(false); };
+    window.hideLoading = sorok;
+
+    // Pautan yang memuat turun fail (respons "attachment" - halaman tidak bertukar)
+    var FAIL = /\.(xlsx?|csv|pdf|zip|docx?|pptx?|png|jpe?g|gif|webp|txt)$/i;
+    var LALUAN_MUAT_TURUN = /\/(muat-turun|eksport|import\/templat|invois|fail)\//i;
+
+    function pautanMuatTurun(a, url) {
+        return a.hasAttribute('download') || FAIL.test(url.pathname)
+            || url.searchParams.has('muat_turun') || LALUAN_MUAT_TURUN.test(url.pathname);
+    }
+
+    // ── Klik pautan ──
+    document.addEventListener('click', function (e) {
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;   // tab baharu / tetingkap baharu
+        var a = e.target.closest && e.target.closest('a[href]');
+        if (!a || a.closest('[data-tanpa-loading]')) return;
+        var href = a.getAttribute('href').trim();
+        if (!href || href.charAt(0) === '#' || /^(javascript|mailto|tel|sms|data|blob):/i.test(href)) return;
+        var sasaran = (a.getAttribute('target') || '').toLowerCase();
+        if (sasaran && sasaran !== '_self') return;
+        var url;
+        try { url = new URL(a.href, location.href); } catch (err) { return; }
+        if (url.origin !== location.origin) return;                                       // laman luar
+        if (url.pathname === location.pathname && url.search === location.search && url.hash) return;  // anchor halaman sama
+        if (pautanMuatTurun(a, url)) return;
+        // Tunggu pengendali lain (confirm(), pratonton, dll.) - jika mereka batalkan, overlay tidak muncul
+        setTimeout(function () { if (!e.defaultPrevented) papar(true); }, 0);
+    });
+
+    // ── Hantar borang (event "submit" hanya berlaku SELEPAS validasi HTML5 lulus) ──
+    function borangDikecualikan(form, butang) {
+        if (form.closest('[data-tanpa-loading]') || (butang && butang.hasAttribute('data-tanpa-loading'))) return true;
+        var sasaran = ((butang && butang.getAttribute('formtarget')) || form.getAttribute('target') || '').toLowerCase();
+        if (sasaran && sasaran !== '_self') return true;
+        if ((form.getAttribute('method') || '').toLowerCase() === 'dialog') return true;
+        var tindakan = (butang && butang.getAttribute('formaction')) || form.getAttribute('action') || '';
+        try {
+            var url = new URL(tindakan || location.href, location.href);
+            if (url.origin !== location.origin || LALUAN_MUAT_TURUN.test(url.pathname)) return true;
+        } catch (err) { return true; }
+        return false;
+    }
+    document.addEventListener('submit', function (e) {
+        var form = e.target;
+        if (!(form instanceof HTMLFormElement) || borangDikecualikan(form, e.submitter)) return;
+        setTimeout(function () { if (!e.defaultPrevented) papar(true); }, 0);
+    });
+
+    // form.submit() dari JavaScript (tapisan <select onchange>, modal Log Keluar) tidak mencetuskan event "submit"
+    var asal = HTMLFormElement.prototype.submit;
+    HTMLFormElement.prototype.submit = function () {
+        if (!borangDikecualikan(this, null)) papar(true);
+        return asal.apply(this, arguments);
+    };
+
+    // ── Butang Back/Forward (bfcache) & kembali ke tab: pastikan overlay tidak tersangkut ──
+    window.addEventListener('pageshow', sorok);
+    window.addEventListener('pagehide', function () { clearTimeout(tLengah); });
+})();
+</script>

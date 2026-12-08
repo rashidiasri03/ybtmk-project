@@ -67,5 +67,6 @@
         <p class="text-[11px] text-slate-400 text-center">Status dikira automatik: semakan ambulans sah {{ tetapan.hari_sah_semakan }} hari · amaran servis {{ tetapan.hari_amaran_servis }} hari / {{ tetapan.km_amaran_servis }} km{% if boleh_tetapan %} · <a class="text-blue-600" href="{% url 'home:tetapan_kesiagaan' %}">Ubah tetapan</a>{% endif %}</p>
     </main>
     {% include 'home/_laci_menu.html' %}
+{% include 'home/_loading.html' %}
 </body>
 </html>

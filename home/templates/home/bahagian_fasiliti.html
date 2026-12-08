@@ -306,5 +306,6 @@ function showLogoutModal(form){ _logoutForm=form; document.getElementById('logou
 function hideLogoutModal(){ document.getElementById('logout-modal').classList.add('hidden'); }
 document.getElementById('confirm-logout-btn').addEventListener('click',()=>{ if(_logoutForm) _logoutForm.submit(); });
 </script>
+{% include 'home/_loading.html' %}
 </body>
 </html>
