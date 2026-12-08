@@ -64,7 +64,7 @@
                     </div>
                     <div class="pl-1 pr-2 hidden sm:block">
                         <p class="text-xs font-semibold text-slate-700 leading-tight max-w-[140px] truncate">{{ request.user.get_full_name|default:request.user.username }}</p>
-                        <p class="text-[11px] text-purple-500 font-semibold leading-tight">Superadmin</p>
+                        <p class="text-[11px] text-purple-500 font-semibold leading-tight">{{ label_peranan }}</p>
                     </div>
                     <div class="w-px h-6 bg-slate-200 mx-0.5 hidden sm:block"></div>
                     <form method="post" action="{% url 'logout' %}">
