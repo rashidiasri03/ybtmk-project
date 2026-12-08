@@ -1,0 +1,17 @@
+{% autoescape off %}Salam sejahtera {{ nama }},
+
+Kami menerima permintaan untuk menetapkan semula kata laluan akaun YBTMK Dashboard anda (nama pengguna: {{ username }}).
+
+Klik pautan di bawah untuk menetapkan kata laluan baharu:
+{{ url }}
+
+Pautan ini sah selama {{ tempoh }} dan hanya boleh digunakan sekali.
+
+Jika anda tidak membuat permintaan ini, abaikan e-mel ini. Kata laluan anda tidak akan berubah.
+
+Yang benar,
+YBTMK Dashboard
+Kementerian Kesihatan Malaysia
+
+(E-mel ini dijana secara automatik. Sila jangan balas.)
+{% endautoescape %}

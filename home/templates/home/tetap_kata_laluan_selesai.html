@@ -1,0 +1,12 @@
+{% extends 'home/_rangka_akaun.html' %}
+{% block tajuk %}Kata Laluan Ditukar{% endblock %}
+{% block kandungan %}
+            <div class="fade-up-1 mb-8">
+                <div class="w-12 h-12 rounded-2xl bg-emerald-100 flex items-center justify-center mb-4"><i class="fas fa-check text-emerald-600"></i></div>
+                <h2 class="text-[1.6rem] font-extrabold text-slate-800 tracking-tight mb-1.5">Kata Laluan Telah Ditukar</h2>
+                <p id="mesej-selesai" class="text-slate-500 text-sm leading-relaxed">Kata laluan anda berjaya dikemas kini. Sila log masuk menggunakan kata laluan baharu. Sesi lama pada peranti lain telah ditamatkan.</p>
+            </div>
+            <a href="{% url 'login' %}" class="fade-up-2 btn-login flex items-center justify-center gap-2.5">
+                <i class="fas fa-sign-in-alt text-sm"></i> Log Masuk
+            </a>
+{% endblock %}

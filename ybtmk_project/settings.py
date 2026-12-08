@@ -112,6 +112,27 @@ LOGIN_URL = '/login/'
 LOGIN_REDIRECT_URL = '/profiling/peta/'
 LOGOUT_REDIRECT_URL = '/login/'
 
+# ==============================================================================
+# E-MEL (Lupa Kata Laluan & makluman)
+# Render pelan percuma MENYEKAT port SMTP (25/465/587), jadi e-mel dihantar melalui
+# Brevo HTTP API (port 443) - lihat home/emel.py. Set di Render > Environment:
+#   BREVO_API_KEY   (wajib untuk menghantar e-mel)  kunci API Brevo - JANGAN tulis dalam kod
+#   EMAIL_PENGIRIM  (pilihan) cth. "YBTMK Dashboard <no-reply@michma.org>" - domain mesti
+#                   disahkan di Brevo (rekod DNS DKIM/DMARC) supaya tidak masuk Spam
+# Tanpa BREVO_API_KEY, halaman Lupa Kata Laluan memaparkan "hubungi Admin".
+# Di komputer sendiri: set EMAIL_KONSOL=1 untuk mencetak e-mel di terminal (ujian).
+# ==============================================================================
+BREVO_API_KEY = os.environ.get('BREVO_API_KEY', '').strip()
+DEFAULT_FROM_EMAIL = os.environ.get('EMAIL_PENGIRIM', '').strip() or 'YBTMK Dashboard <no-reply@michma.org>'
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
+if BREVO_API_KEY:
+    EMAIL_BACKEND = 'home.emel.BrevoEmailBackend'
+else:
+    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+EMAIL_AKTIF = bool(BREVO_API_KEY) or os.environ.get('EMAIL_KONSOL', '') == '1'
+DOMAIN_EMEL_RESET = 'moh.gov.my'      # hanya e-mel @moh.gov.my boleh tetapkan semula sendiri
+PASSWORD_RESET_TIMEOUT = 60 * 60      # pautan tetapan semula sah 1 jam (lalai Django: 3 hari)
+
 # Password validation
 AUTH_PASSWORD_VALIDATORS = [
     {

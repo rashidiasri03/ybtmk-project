@@ -1,0 +1,72 @@
+{% extends 'home/_rangka_akaun.html' %}
+{% block tajuk %}Lupa Kata Laluan{% endblock %}
+{% block kandungan %}
+            <div class="fade-up-1 mb-7">
+                <div class="w-12 h-12 rounded-2xl bg-blue-100 flex items-center justify-center mb-4"><i class="fas fa-key text-blue-600"></i></div>
+                <h2 class="text-[1.6rem] font-extrabold text-slate-800 tracking-tight mb-1.5">Lupa Kata Laluan?</h2>
+                <p class="text-slate-500 text-sm">Masukkan e-mel rasmi yang didaftarkan pada akaun anda. Kami akan menghantar pautan untuk menetapkan kata laluan baharu.</p>
+            </div>
+
+            {% if keadaan == 'bukan_rasmi' %}
+            <div id="mesej-keadaan" class="fade-up-1 mb-6 flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-4">
+                <div class="w-8 h-8 rounded-xl bg-amber-100 flex items-center justify-center shrink-0 mt-0.5"><i class="fas fa-user-shield text-amber-600 text-xs"></i></div>
+                <div>
+                    <p class="text-amber-800 text-sm font-bold">Sila hubungi Admin</p>
+                    <p class="text-amber-700 text-xs mt-1 leading-relaxed">Tetapan semula kata laluan secara kendiri hanya untuk akaun yang menggunakan e-mel rasmi <strong>{{ domain }}</strong>. Bagi akaun lain, sila hubungi <strong>Admin / Superadmin YBTMK Dashboard</strong> untuk menetapkan semula kata laluan anda.</p>
+                </div>
+            </div>
+            {% elif keadaan == 'tidak_aktif' %}
+            <div id="mesej-keadaan" class="fade-up-1 mb-6 flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-4">
+                <div class="w-8 h-8 rounded-xl bg-amber-100 flex items-center justify-center shrink-0 mt-0.5"><i class="fas fa-tools text-amber-600 text-xs"></i></div>
+                <div>
+                    <p class="text-amber-800 text-sm font-bold">Perkhidmatan e-mel belum diaktifkan</p>
+                    <p class="text-amber-700 text-xs mt-1 leading-relaxed">Buat masa ini, sila hubungi <strong>Admin / Superadmin YBTMK Dashboard</strong> untuk menetapkan semula kata laluan anda.</p>
+                </div>
+            </div>
+            {% elif keadaan == 'had' %}
+            <div id="mesej-keadaan" class="fade-up-1 mb-6 flex items-start gap-3 bg-red-50 border border-red-100 rounded-2xl px-4 py-4">
+                <div class="w-8 h-8 rounded-xl bg-red-100 flex items-center justify-center shrink-0 mt-0.5"><i class="fas fa-hourglass-half text-red-500 text-xs"></i></div>
+                <div>
+                    <p class="text-red-700 text-sm font-bold">Terlalu banyak permintaan</p>
+                    <p class="text-red-500 text-xs mt-1">Sila cuba lagi selepas 15 minit. Jika anda sudah meminta pautan, semak peti masuk dan folder Spam / Junk.</p>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if not emel_aktif and keadaan != 'tidak_aktif' %}
+            <div id="nota-tidak-aktif" class="fade-up-1 mb-6 flex items-start gap-3 bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3.5">
+                <i class="fas fa-info-circle text-slate-400 mt-0.5"></i>
+                <p class="text-slate-600 text-xs leading-relaxed">Perkhidmatan e-mel belum diaktifkan. Sila hubungi <strong>Admin / Superadmin</strong> untuk menetapkan semula kata laluan anda.</p>
+            </div>
+            {% endif %}
+
+            <form id="borang-lupa" method="post" class="fade-up-2">
+                {% csrf_token %}
+                <div class="mb-2">
+                    <label for="id_email" class="block text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-2">E-mel Rasmi</label>
+                    <div class="relative">
+                        <div class="absolute left-3.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg bg-blue-100 flex items-center justify-center pointer-events-none">
+                            <i class="fas fa-envelope text-blue-500 text-xs"></i>
+                        </div>
+                        <input type="email" name="email" id="id_email" value="{{ emel }}" autocomplete="email" maxlength="254" required
+                               {% if not keadaan %}autofocus{% endif %} placeholder="nama{{ domain }}" class="input-field"
+                               aria-describedby="nota-domain{% if ralat %} ralat-emel{% endif %}">
+                    </div>
+                    {% if ralat %}<p id="ralat-emel" class="text-red-500 text-xs font-semibold mt-2"><i class="fas fa-exclamation-circle"></i> {{ ralat }}</p>{% endif %}
+                </div>
+                <p id="nota-domain" class="flex items-start gap-2 text-slate-500 text-xs leading-relaxed mb-7">
+                    <i class="fas fa-shield-alt text-blue-400 mt-0.5"></i>
+                    <span>Hanya untuk akaun dengan e-mel rasmi <strong class="text-slate-700">{{ domain }}</strong>. Akaun lain atau akaun tanpa e-mel: sila hubungi Admin.</span>
+                </p>
+
+                <button type="submit" class="btn-login flex items-center justify-center gap-2.5 mb-3">
+                    <i class="fas fa-paper-plane text-sm"></i>
+                    Hantar Pautan Tetapan Semula
+                </button>
+                <a href="{% url 'login' %}"
+                   class="w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-slate-700 text-sm font-semibold transition-all duration-200">
+                    <i class="fas fa-arrow-left text-xs text-slate-400"></i>
+                    Kembali ke Log Masuk
+                </a>
+            </form>
+{% endblock %}

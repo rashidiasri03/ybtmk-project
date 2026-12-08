@@ -189,7 +189,10 @@
 
                 <!-- Password -->
                 <div class="mb-8">
-                    <label for="id_password" class="block text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-2">Kata Laluan</label>
+                    <div class="flex items-center justify-between mb-2">
+                        <label for="id_password" class="block text-[11px] font-bold text-slate-400 uppercase tracking-widest">Kata Laluan</label>
+                        <a id="pautan-lupa" href="{% url 'lupa_kata_laluan' %}" class="text-xs font-bold text-blue-600 hover:text-blue-700 hover:underline">Lupa kata laluan?</a>
+                    </div>
                     <div class="relative">
                         <div class="absolute left-3.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg bg-blue-100 flex items-center justify-center pointer-events-none">
                             <i class="fas fa-lock text-blue-500 text-xs"></i>

@@ -21,12 +21,13 @@ from django.conf import settings
 from django.urls import reverse
 from django.utils.html import escape
 from django.utils.http import url_has_allowed_host_and_scheme
+from .views_kata_laluan import hantar_makluman_tukar, semak_kata_laluan
 from django.db import transaction
 import os
 import re
 import traceback
 from .paparan_profil import bina_paparan, medan_fail_sah
-from .menu_utama import peranan_pengguna
+from .menu_utama import LABEL_PERANAN, peranan_pengguna
 from .pratonton import HAD_SAIZ as HAD_SAIZ_PRATONTON, bina_pratonton, jenis_pratonton, sebab_tiada_pratonton
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 import mimetypes
@@ -607,10 +608,15 @@ def tambah_pengguna(request):
         is_staff       = request.user.is_superuser and request.POST.get('is_staff') == 'on'
         selected_slugs = request.POST.getlist('bahagian')  # multi-checkbox
 
+        ralat_kl = semak_kata_laluan(password, User(username=username, email=email,
+                                                    first_name=full_name.split(' ', 1)[0])) if password else []
         if not username or not password:
             messages.error(request, 'Nama pengguna dan kata laluan wajib diisi.')
         elif User.objects.filter(username=username).exists():
             messages.error(request, f'Nama pengguna "{username}" sudah wujud.')
+        elif ralat_kl:
+            for r in ralat_kl:
+                messages.error(request, f'Kata laluan: {r}')
         else:
             names = full_name.split(' ', 1)
             user = User.objects.create_user(
@@ -650,6 +656,14 @@ def edit_pengguna(request, user_id):
     profile, _ = UserProfile.objects.get_or_create(user=target)
 
     if request.method == 'POST':
+        new_pass = request.POST.get('password', '').strip()
+        if new_pass:
+            ralat_kl = semak_kata_laluan(new_pass, target)
+            if ralat_kl:
+                for r in ralat_kl:
+                    messages.error(request, f'Kata laluan: {r}')
+                messages.error(request, 'Tiada perubahan disimpan. Sila betulkan kata laluan dan cuba lagi.')
+                return redirect('home:edit_pengguna', user_id=target.pk)
         full_name = request.POST.get('full_name', '')
         parts = full_name.split(' ', 1)
         target.first_name = parts[0]
@@ -658,10 +672,15 @@ def edit_pengguna(request, user_id):
         # Status Admin hanya boleh diubah oleh Superadmin (dan bukan pada akaun Superadmin)
         if request.user.is_superuser and not target.is_superuser:
             target.is_staff = request.POST.get('is_staff') == 'on'
-        new_pass = request.POST.get('password', '').strip()
         if new_pass:
             target.set_password(new_pass)
         target.save()
+        if new_pass and target != request.user:
+            hantar_makluman_tukar(request, target, f'Ditetapkan oleh {LABEL_PERANAN[peranan_pengguna(request.user)]} ({request.user.username})')
+        elif new_pass:
+            from django.contrib.auth import update_session_auth_hash
+            update_session_auth_hash(request, target)
+            hantar_makluman_tukar(request, target, 'Halaman Edit Pengguna')
         profile.bahagian_slugs = request.POST.getlist('bahagian')
         profile.is_top_management = request.POST.get('is_top_management') == 'on'
         profile.is_jkn = request.POST.get('is_jkn') == 'on'
@@ -727,12 +746,24 @@ def edit_profil(request):
         request.user.email      = request.POST.get('email', '').strip()
         new_pass = request.POST.get('password', '').strip()
         if new_pass:
+            # Wajib sahkan kata laluan SEMASA sebelum menukar (lindungi sesi yang tertinggal terbuka)
+            semasa = request.POST.get('kata_laluan_semasa', '')
+            if not semasa or not request.user.check_password(semasa):
+                messages.error(request, 'Kata laluan semasa tidak betul. Tiada perubahan disimpan.')
+                return redirect('home:edit_profil')
+            ralat_kl = semak_kata_laluan(new_pass, request.user)
+            if ralat_kl:
+                for r in ralat_kl:
+                    messages.error(request, f'Kata laluan baharu: {r}')
+                messages.error(request, 'Tiada perubahan disimpan.')
+                return redirect('home:edit_profil')
             request.user.set_password(new_pass)
         request.user.save()
         messages.success(request, 'Profil anda berjaya dikemaskini.')
         if new_pass:
             from django.contrib.auth import update_session_auth_hash
             update_session_auth_hash(request, request.user)
+            hantar_makluman_tukar(request, request.user, 'Halaman Edit Profil')
         return redirect('home:profil_saya')
     return render(request, 'home/edit_profil.html')
 

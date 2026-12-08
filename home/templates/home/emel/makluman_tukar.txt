@@ -1,0 +1,17 @@
+{% autoescape off %}Salam sejahtera {{ nama }},
+
+Kata laluan akaun YBTMK Dashboard anda (nama pengguna: {{ username }}) telah ditukar.
+
+Masa: {{ masa }}
+Cara: {{ cara }}
+
+Jika ini anda, tiada tindakan diperlukan. Log masuk: {{ url_log_masuk }}
+
+JIKA BUKAN ANDA yang menukar kata laluan ini, segera tetapkan semula kata laluan di {{ url_lupa }} dan maklumkan kepada Admin / Superadmin YBTMK Dashboard.
+
+Yang benar,
+YBTMK Dashboard
+Kementerian Kesihatan Malaysia
+
+(E-mel ini dijana secara automatik. Sila jangan balas.)
+{% endautoescape %}

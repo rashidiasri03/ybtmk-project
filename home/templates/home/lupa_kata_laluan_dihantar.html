@@ -1,0 +1,32 @@
+{% extends 'home/_rangka_akaun.html' %}
+{% block tajuk %}Semak E-mel Anda{% endblock %}
+{% block kandungan %}
+            <div class="fade-up-1 mb-7">
+                <div class="w-12 h-12 rounded-2xl bg-emerald-100 flex items-center justify-center mb-4"><i class="fas fa-envelope-open-text text-emerald-600"></i></div>
+                <h2 class="text-[1.6rem] font-extrabold text-slate-800 tracking-tight mb-1.5">Semak E-mel Anda</h2>
+                <p id="mesej-dihantar" class="text-slate-500 text-sm leading-relaxed">
+                    Jika {% if emel %}<strong class="text-slate-700">{{ emel }}</strong>{% else %}e-mel tersebut{% endif %} didaftarkan pada akaun YBTMK Dashboard,
+                    pautan untuk menetapkan kata laluan baharu telah dihantar.
+                </p>
+            </div>
+
+            <ul class="fade-up-2 space-y-3 mb-8">
+                <li class="flex items-start gap-3 bg-white border border-slate-100 rounded-2xl px-4 py-3 shadow-sm">
+                    <i class="fas fa-clock text-blue-500 mt-0.5"></i>
+                    <p class="text-slate-600 text-xs leading-relaxed">Pautan sah selama <strong>{{ tempoh }}</strong> dan hanya boleh digunakan <strong>sekali</strong>.</p>
+                </li>
+                <li class="flex items-start gap-3 bg-white border border-slate-100 rounded-2xl px-4 py-3 shadow-sm">
+                    <i class="fas fa-filter text-blue-500 mt-0.5"></i>
+                    <p class="text-slate-600 text-xs leading-relaxed">Tiada dalam peti masuk? Semak folder <strong>Spam / Junk</strong>. E-mel mungkin mengambil masa beberapa minit.</p>
+                </li>
+                <li class="flex items-start gap-3 bg-white border border-slate-100 rounded-2xl px-4 py-3 shadow-sm">
+                    <i class="fas fa-user-shield text-blue-500 mt-0.5"></i>
+                    <p class="text-slate-600 text-xs leading-relaxed">Masih tiada e-mel? Kemungkinan akaun anda menggunakan e-mel lain. Sila hubungi <strong>Admin / Superadmin</strong>.</p>
+                </li>
+            </ul>
+
+            <a href="{% url 'login' %}" class="fade-up-2 btn-login flex items-center justify-center gap-2.5 mb-3">
+                <i class="fas fa-sign-in-alt text-sm"></i> Kembali ke Log Masuk
+            </a>
+            <p class="fade-up-3 text-center text-xs text-slate-500">Tersilap e-mel? <a href="{% url 'lupa_kata_laluan' %}" class="pautan-kecil">Cuba semula</a></p>
+{% endblock %}
